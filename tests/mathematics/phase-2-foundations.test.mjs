@@ -192,7 +192,7 @@ test("quaternion composition follows Hamilton right-operand-first convention", (
     { x: 0, y: 1, z: 0 },
   );
 
-  close(value(normalizeQuaternion({ x: 0, y: 0, z: 0, w: 2 })).value.w, 1);
+  close(value(normalizeQuaternion({ x: 0, y: 0, z: 0, w: 2 })).w, 1);
   assert.equal(normalizeQuaternion({ x: 0, y: 0, z: 0, w: 0 }).error.code, "mathematics.degenerate-quaternion");
   assert.equal(identityQuaternion().w, 1);
 });
