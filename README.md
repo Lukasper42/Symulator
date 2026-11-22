@@ -134,9 +134,9 @@ Event functions are continuous scalar functions of time and state. The detector 
 
 Detection depends on endpoint sign changes. Tangencies, a root exactly at the initial point, or multiple crossings hidden inside one large step are not automatically resolved. Choose maximum step size according to the fastest relevant dynamics/event timescale. The solver rejects an event-root substep if it cannot meet the configured error tolerance.
 
-Scope: this is a generic non-stiff ODE integrator, not vehicle flight dynamics. The Phase 4 component models are separate functions; force coupling, vehicle equations of motion, event-driven physical state changes, and guidance/control remain unimplemented. Stiff/implicit/symplectic methods and dense output are also outside the current solver.
+Scope: this is a generic non-stiff ODE integrator, not a vehicle model. The coupled reference equations are implemented in flight-dynamics, while physical state transitions such as engine cutoff and stage changes remain caller-controlled. Guidance/navigation/control, stiff/implicit/symplectic methods and dense output are outside the current baseline.
 
-## First physical models (Phase 4 — in progress)
+## Vehicle and environment models (Phase 4 — complete for the bounded reference scope)
 
 The Phase 4 modules expose executable component models, each with explicit SI input/output quantities and a deliberately limited validity envelope:
 
@@ -146,11 +146,7 @@ The Phase 4 modules expose executable component models, each with explicit SI in
 - `evaluateAerodynamicDrag`: `D = ½ ρ V² Cd A`, returned opposite the declared vehicle-relative-to-air velocity. It provides dynamic pressure and optional Mach number, but no lift, moments, flow database or heating.
 - `createRocketVehicleMassState`, `consumeActiveStagePropellant`, and `separateSpentRocketStage`: versioned, immutable serial-stage dry/propellant mass accounting. Separation is explicit and permitted only when the active stage's propellant is depleted; the model does not schedule engine cutoff or stage events itself.
 
-These functions are unit-tested against selected analytic and published reference values. Their separate tests do not prove an integrated launch trajectory. In particular, no common 3D flight-state derivative yet rotates thrust into an inertial frame, accounts for Earth rotation when computing air-relative velocity, sums all forces into translational/rotational equations, or drives staging/cutoff events through the integrator.
-
-The vertical model is a one-dimensional radial verification case. Its thrust is always radial, its atmosphere assumes zero wind, and it does not rotate Earth or transform between body/inertial frames. It is useful for verifying force/mass/integration coupling, but is not a 3D launch simulation.
-
-Phase 4 now contains a bounded 6-DOF rigid-body reference model; its assumptions and explicit limits are documented in ROADMAP.md and ARCHITECTURE.md. It is not a validated vehicle-specific launch simulator or a tool for flight decisions.
+These components are unit-tested against selected analytic and published reference values. The vertical model is a one-dimensional radial verification case. The six-degree-of-freedom model couples inertial translation, attitude, body angular rates, point-mass gravity, attitude-transformed thrust, rotating-atmosphere air-relative velocity, drag/lift and body moments. Both are bounded reference models: the six-DOF implementation assumes constant inertia during a burn, fixed scenario engine/aerodynamic inputs, dry/static standard atmosphere and one point-mass primary. The caller remains responsible for applying engine cutoff, staged-mass changes, separation impulses and restart after terminal events. No vehicle-specific validation or flight qualification is implied.
 
 ## Important limits
 
