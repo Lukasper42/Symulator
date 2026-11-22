@@ -3,8 +3,7 @@ import type {
   DomainError,
   DomainErrorCode,
   JsonValue,
-  ModelId,
-  Seconds,
+  Result,
   SimulationRunId,
   TimeInstant,
 } from "../foundation/index.js";
@@ -260,7 +259,7 @@ function sortModels(models: readonly SimulationModel[]): {
       remainingDependencies.set(dependent, nextCount);
       if (nextCount === 0) {
         ready.push(dependent);
-        ready.splice(cursor + 1, ready.length - cursor - 1, ...ready.slice(cursor + 1).sort());
+        ready.sort();
       }
     }
   }
@@ -389,7 +388,7 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
   /** Validate and register the complete immutable model set. */
   public static create(
     models: readonly SimulationModel[],
-  ): ReturnType<typeof ok<DeterministicSimulationRuntime>> | ReturnType<typeof err> {
+  ): Result<DeterministicSimulationRuntime, DomainError> {
     const sorted = sortModels(models);
     if (!sorted.ok) {
       return err(sorted.error);
@@ -399,7 +398,7 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
 
   public async createRun(
     request: CreateSimulationRunRequest,
-  ): Promise<ReturnType<typeof ok<SimulationRun>> | ReturnType<typeof err>> {
+  ): Promise<Result<SimulationRun, DomainError>> {
     if (this.runs.has(request.runId)) {
       return err(domainError("simulation.run-already-exists", "A run with this identifier already exists.", {
         runId: request.runId,
@@ -484,6 +483,7 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
       run: initialRun,
       pendingEvents: Object.freeze([]),
     });
+    this.scenarios.set(request.runId, frozenScenario);
 
     return ok(initialRun);
   }
@@ -677,9 +677,7 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
       const durationToBoundary = si.seconds(nextElapsed - currentElapsed);
 
       for (const model of this.models) {
-        const configuration = currentRun.snapshot.state === undefined
-          ? undefined
-          : this.scenarioFor(currentRun).modelConfiguration[model.id];
+        const configuration = this.scenarioFor(currentRun).modelConfiguration[model.id];
         const context: SimulationModelContext = Object.freeze({
           scenario: this.scenarioFor(currentRun),
           state: currentState,
