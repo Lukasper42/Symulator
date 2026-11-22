@@ -465,7 +465,7 @@ async function locateEventRoot(
   let low = 0;
   let high = stepSeconds;
   let lowValue = startValue;
-  let rootState = new Float64Array(startState);
+  let rootState: Float64Array<ArrayBufferLike> = new Float64Array(startState);
   let rootValue = startValue;
   let rootOffset = 0;
   let iterations = 0;
@@ -620,7 +620,7 @@ export async function integrateDormandPrince54(
     checkpoint: checkpoint.value,
     endAt: problem.endAt,
     system: problem.system,
-    events: problem.events,
+    ...(problem.events === undefined ? {} : { events: problem.events }),
   }, requestedSettings);
 }
 
@@ -671,7 +671,7 @@ export async function resumeDormandPrince54(
   }
 
   const stateDimension = checkpoint.state.length;
-  let state = Float64Array.from(checkpoint.state);
+  let state: Float64Array<ArrayBufferLike> = Float64Array.from(checkpoint.state);
   let at = copyInstant(checkpoint.at);
   let nextStep = checkpoint.nextStepSeconds;
   const counters: MutableCounters = {
