@@ -123,6 +123,7 @@ interface MutableCounters {
 interface StepOutcome {
   readonly state: Float64Array;
   readonly startDerivative: Float64Array;
+  readonly endDerivative: Float64Array;
   readonly errorNorm: number;
 }
 
@@ -409,6 +410,7 @@ async function dormandPrinceStep(
   return ok({
     state: fifthOrder.value,
     startDerivative: k1,
+    endDerivative: k7.value,
     errorNorm,
   });
 }
@@ -682,6 +684,7 @@ export async function resumeDormandPrince54(
 
   const stateDimension = checkpoint.state.length;
   let state: Float64Array<ArrayBufferLike> = Float64Array.from(checkpoint.state);
+  let firstDerivative: Float64Array | undefined;
   let at = copyInstant(checkpoint.at);
   let nextStep = checkpoint.nextStepSeconds;
   const counters: MutableCounters = {
@@ -737,6 +740,7 @@ export async function resumeDormandPrince54(
       settings.absoluteTolerances,
       settings.relativeTolerance,
       counters,
+      firstDerivative,
     );
     if (!trial.ok) return trial;
     counters.maximumObservedErrorNorm = Math.max(counters.maximumObservedErrorNorm, trial.value.errorNorm);
@@ -746,6 +750,7 @@ export async function resumeDormandPrince54(
       if (counters.rejectedSteps > settings.maximumRejectedSteps) {
         return err(integrationError("Maximum rejected integration step count was exceeded."));
       }
+      firstDerivative = trial.value.startDerivative;
       const reduced = h * stepFactor(trial.value.errorNorm, settings);
       if (reduced < settings.minimumStep || reduced === h) {
         return err(integrationError("Error tolerance cannot be met without violating the minimum step size."));
@@ -831,6 +836,7 @@ export async function resumeDormandPrince54(
 
     state = trial.value.state;
     at = stepEndAt;
+    firstDerivative = trial.value.endDerivative;
     nextStep = Math.min(settings.maximumStep, Math.max(settings.minimumStep, h * stepFactor(trial.value.errorNorm, settings)));
   }
 

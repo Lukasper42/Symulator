@@ -65,7 +65,8 @@ test("Dormand–Prince 5(4) integrates exponential growth to an independent anal
   close(result.finalAt.elapsed, 1, 0);
   close(result.finalState[0], Math.E, 2e-10);
   assert.ok(result.statistics.acceptedSteps > 0);
-  assert.ok(result.statistics.derivativeEvaluations >= result.statistics.acceptedSteps * 7);
+  assert.ok(result.statistics.derivativeEvaluations >= result.statistics.acceptedSteps * 6);
+  assert.ok(result.statistics.derivativeEvaluations <= result.statistics.acceptedSteps * 7);
   assert.equal(result.checkpoint.method, DORMAND_PRINCE_54_METHOD);
   assert.equal(Object.isFrozen(result.finalState), true);
   assert.equal(Object.isFrozen(result.checkpoint), true);
