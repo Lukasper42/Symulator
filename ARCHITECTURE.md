@@ -118,6 +118,23 @@ Scenario, state, and event data must be plain finite data graphs. The runtime cl
 
 Time is elapsed SI seconds represented by JavaScript binary64 values relative to an explicit epoch/time standard. Event comparisons use the exact stored numeric values; no implicit tolerance is introduced. The deterministic contract is not proof that a model closure is pure or that its outputs are scientifically valid. Those properties require model-specific review and verification.
 
+## Mathematics and coordinate foundation (Phase 2)
+
+The mathematics module provides immutable Float64-backed value operations and has no UI, renderer, or provider dependency.
+
+- Vectors are Cartesian component triples. Add/subtract preserve a declared component unit; scalar scale uses a dimensionless factor. Dot and cross products expose raw numeric product dimensions and must be assigned an appropriate domain unit by the caller.
+- Matrices are 3 × 3, immutable, and row-major. General matrix inversion is scaled by the largest absolute entry and requires an explicit relative determinant threshold from the caller. There is no hidden universal singularity tolerance.
+- Quaternions use Hamilton products, scalar-last ordering (x, y, z, w), and active right-handed rotations. The product left ⊗ right applies right first, then left. UnitQuaternion is a branded type produced by validating constructors/normalization. Euler construction is explicitly Z-Y-X yaw-pitch-roll; no implicit sequence is assumed.
+- Float64 calculations use JavaScript number values. The implementation checks non-finite inputs/results and uses Math.hypot for vector/quaternion norms. It does not claim arbitrary-precision or guaranteed conditioning for every possible matrix.
+
+The epoch layer validates a strict calendar representation but does not perform scale conversion. UTC labels require Z; TAI, TT, and TDB labels omit it. Leap-second labels are currently rejected. Arithmetic operates only on elapsed SI seconds from the supplied epoch. Comparisons require exact epoch-label and time-standard identity. This avoids silently treating UTC as TAI or assuming an unversioned leap-second table.
+
+Rigid transforms obey p_to = R(q_to_from) p_from + translation_to_from. Translation is the source origin represented in destination-frame metres; quaternion rotation maps source vector components actively into destination components. Composition and inversion preserve explicit frame IDs and require the same exact evaluation instant. Quaternion-only transforms require right-handed orthonormal frames; a left-handed basis needs an explicit parity conversion. The optional angular velocity is the source frame's angular velocity relative to the destination, expressed in destination coordinates.
+
+RigidTransform does not include linear velocity of the source origin. Position and free-direction transformations are supported, but the full moving-frame velocity equation (including origin translational velocity and angular-rate terms) is deliberately not exposed until its required kinematic state is modeled.
+
+The current tests compare operations against algebraically independent reference cases and round trips. They do not validate an Earth orientation provider, IERS conventions, UTC/TAI/TT/TDB conversions, or a celestial ephemeris. Those require versioned external data and their own error budgets/reference cases.
+
 ## Constants and configuration
 
 Physical constants reside in a single immutable foundation module. Constants are data, not an implicit physics model. A future change to a constant set must be reviewed with a documented source and version decision; a scenario must record any model-specific override.
