@@ -157,3 +157,14 @@ Before merging future work, verify:
 Treat an empty method body or absent adapter as intentional unless its roadmap phase is being implemented. Read the owning module's contracts and dependency rules before changing an import. If a planned feature needs a new boundary, add the smallest well-documented contract first and defer behavior until the relevant milestone is authorized.
 
 Never replace a typed boundary with `any`, an untyped JSON blob, or an implicit coordinate convention for short-term convenience. Such shortcuts are especially costly in a scientific simulation codebase.
+
+
+## Phase 5 mission sequencing, replay, and osculating elements
+
+Use executeMissionPlan with a DeterministicSimulationRuntime, a complete run request, ordered positive SI-second phases, solver settings and versioned data sources. Phase durations must cover the complete requested interval within a strict Float64 accumulation tolerance. Events in eventsAtEnd are scheduled at the exact phase boundary and dispatched by registered kernel handlers in dependency order. Events do not imply state changes unless their registered handlers implement them. On failure, inspect the failed phase/event and last committed snapshot.
+
+Replay manifests bind scenario, run identity, phase/event schedule, solver settings, kernel/model versions and external data sources. Include all configuration and datasets that can change model output, including source checksums where available. FNV-1a 64-bit is a non-cryptographic change-detection fingerprint only, not an authenticity or safety guarantee. Replay evidence fingerprints the initial and committed phase-boundary snapshots; matching evidence does not prove physical correctness or model purity.
+
+computeOsculatingOrbitalElements requires position/velocity relative to the declared primary in a suitable inertial frame and a matching gravitational parameter. It computes instantaneous two-body elements. Radial states are rejected; circular/equatorial singular angles are null. Parabolic states have no finite semi-major axis or apoapsis; hyperbolic states have negative semi-major axis and no apoapsis. The function does not propagate orbits or apply perturbations.
+
+Run npm run verify after changes. Reference tests should derive eccentric/inclined states independently from perifocal elements and check singular, parabolic and hyperbolic cases. No software test constitutes flight qualification or launch safety evidence.

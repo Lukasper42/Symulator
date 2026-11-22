@@ -27,6 +27,10 @@ Included on the development branch:
 - an ideal momentum-conserving stage-separation impulse calculation that maps a requested body-frame relative separation velocity into inertial velocity increments for both bodies;
 - append-only in-memory telemetry recording with schema-versioned archives, sequence/time validation, immutable snapshots, channel queries and sequential replay;
 - frame-explicit trajectory analysis for altitude/speed/path metrics and time-aligned comparison of two sampled trajectories;
+- deterministic mission phase orchestration with caller-registered event handlers at exact phase boundaries;
+- replay manifests binding scenario, phase schedule, solver settings, kernel/model versions and external data-source references;
+- snapshot-sequence replay evidence with a documented non-cryptographic FNV-1a 64-bit fingerprint;
+- osculating two-body orbital elements for elliptic, parabolic and hyperbolic states, with singular classical angles represented explicitly;
 - built-in Node.js reference/contract tests and GitHub Actions typecheck/build/test verification.
 
 Not implemented or not claimed:
@@ -43,7 +47,7 @@ Not implemented or not claimed:
 - named time-dependent ITRF realization/plate-motion conversion from the WGS 84 ensemble;
 - geodetic survey validation, flight qualification, persistence adapters, telemetry transports, UI or 3D rendering.
 
-Phases 1–4 are implemented and CI-verified for their documented supported scopes. Phase 5 is in progress: the first increment adds reusable telemetry archives/replay and trajectory analysis/comparison; automated mission sequencing and persistent storage remain future work. Phase 4 includes a 6-DOF reference flight model, analytical point-mass orbit comparison, rigid-body attitude reference cases, and momentum-conserving stage-separation kinematics. See ROADMAP.md for the exact completed scope and limitations.
+Phases 1–4 are implemented and CI-verified for their documented supported scopes. Phase 5 now includes mission phase/event orchestration, replay provenance/evidence and instantaneous two-body orbital elements in addition to the earlier telemetry/archive and trajectory-analysis increment. Durable storage, higher-fidelity orbital propagation, uncertainty analysis and vehicle-specific mission physics remain future work. Phase 4 includes a 6-DOF reference flight model, analytical point-mass orbit comparison, rigid-body attitude reference cases, and momentum-conserving stage-separation kinematics. See ROADMAP.md for the exact completed scope and limitations.
 
 ## Quick start
 
@@ -146,7 +150,7 @@ These functions are unit-tested against selected analytic and published referenc
 
 The vertical model is a one-dimensional radial verification case. Its thrust is always radial, its atmosphere assumes zero wind, and it does not rotate Earth or transform between body/inertial frames. It is useful for verifying force/mass/integration coupling, but is not a 3D launch simulation.
 
-The next Phase 4 work is to extend this baseline to frame-consistent 3D/6-DOF equations, attitude/thrust-vector coupling, rotating-Earth/air-relative velocity, validated engine/aerodynamic data, and physical engine cutoff/stage-separation events with independent trajectory comparisons. Until those exist, do not treat this repository as a complete launch simulator or a tool for flight decisions.
+Phase 4 now contains a bounded 6-DOF rigid-body reference model; its assumptions and explicit limits are documented in ROADMAP.md and ARCHITECTURE.md. It is not a validated vehicle-specific launch simulator or a tool for flight decisions.
 
 ## Important limits
 
@@ -163,8 +167,9 @@ The deterministic kernel and integrator require supplied model functions to be p
       vehicle-models/          Vehicle contracts and versioned rocket stage-mass state
       atmospheric-models/      COESA 1976 reference atmosphere and sampling contracts
       physics-models/          Ideal fixed-nozzle propulsion, aerodynamic drag and lift
-      orbital-mechanics/       Point-mass gravity and orbital-state contracts
+      orbital-mechanics/       Point-mass gravity and osculating two-body elements
       simulation-core/         Runtime, model/event contracts, snapshots, lifecycle
+      mission-analysis/        Mission phase execution, event sequencing, replay provenance/evidence
       telemetry/               Immutable telemetry and analysis contracts
       visualization-3d/        Renderer-agnostic scene-data contracts
       configuration/           Versioned configuration contracts

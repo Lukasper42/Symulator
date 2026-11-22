@@ -19,3 +19,4 @@ export * as testing from "./testing/index.js";
 export * as vehicleModels from "./vehicle-models/index.js";
 export * as visualization3d from "./visualization-3d/index.js";
 export * as trajectoryAnalysis from "./trajectory-analysis/index.js";
+export * as missionAnalysis from "./mission-analysis/index.js";

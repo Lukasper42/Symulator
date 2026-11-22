@@ -129,7 +129,7 @@ The completed six-DOF model is a reusable reference baseline, not a vehicle-spec
 
 Phase 4 is complete for this documented physical-model and 6-DOF reference scope. These implementations and tests do not establish vehicle-specific predictive accuracy, flight safety, certification or qualification. Phase 5 adds mission-level orchestration, telemetry, replay, trajectory analysis and comparison workflows.
 
-## Phase 5 — Trajectory, orbit, telemetry, and analysis (in progress)
+## Phase 5 — Trajectory, mission, orbit, telemetry, and analysis (second implementation increment; CI pending)
 
 ### Implemented first increment
 
@@ -139,14 +139,27 @@ Phase 4 is complete for this documented physical-model and 6-DOF reference scope
 - frame-explicit trajectory analysis for geocentric altitude extrema, apogee time, speed extrema, elapsed duration and sampled polyline path length;
 - trajectory comparison over the common interval using linear interpolation at the union of both sample grids, reporting RMS and maximum position/velocity errors.
 
+### Implemented second increment
+
+- validated mission plans with named prelaunch, powered-flight, coast, stage-separation, payload, recovery and custom phases;
+- positive SI-duration coverage of the full run interval, final-duration normalization bounded by Float64 summation tolerance, and immutable per-boundary snapshots;
+- exact phase-boundary event scheduling through the deterministic runtime; registered handlers execute in dependency order;
+- replay manifests binding scenario/run identity, phase/event schedule, solver settings, kernel version, model order/versions and external dataset provenance;
+- canonical input fingerprints and per-snapshot/output replay evidence for repeat-run comparison;
+- osculating two-body orbital elements for elliptic, parabolic and hyperbolic conics, including singular-angle handling and independent analytical reference cases.
+
 ### Remaining Phase 5 scope
 
-- mission-plan validation and event/phase sequencing across powered flight, coast, staging, payload and recovery phases;
-- adapters for durable telemetry/archive storage and explicit provenance manifests tying a run to configuration, model, and external-data versions;
-- trajectory resampling/export and verified orbital-element/transfer analysis;
-- uncertainty, sensitivity, and cross-tool comparison workflows with independent reference data.
+- durable telemetry/archive adapters and long-term storage/retrieval;
+- explicit trajectory resampling/export and higher-order interpolation when verified dense output is available;
+- covariance propagation, uncertainty/sensitivity analysis and cross-tool comparison against authoritative datasets;
+- perturbation and orbit-transfer models with separately verified equations and frame/time contracts.
 
-Exit condition: mission outputs are traceable to scenario/configuration/model/data versions and can be reproduced from stored inputs. The current telemetry recorder is in-memory only; archive format is a stable serialization contract, not a storage backend. Trajectory comparison uses piecewise-linear interpolation and is diagnostic, not a high-order interpolator or validation against flight data.
+### Scope limits
+
+Mission phases schedule workflows and registered events; they do not automatically implement engine cutoff, physical stage mass transitions, separation contact mechanics, GNC, payload deployment or recovery physics. Replay uses a non-cryptographic FNV-1a 64-bit change-detection fingerprint, not a signature or authenticity proof. Evidence covers only inputs and snapshots included in the manifest. Osculating elements are instantaneous two-body descriptors and require a suitable inertial Cartesian state relative to the named primary; they do not propagate the orbit or include perturbations. The existing telemetry recorder remains in-memory and trajectory comparison remains piecewise-linear diagnostics.
+
+Exit condition: mission inputs, solver/model/data provenance, phase-boundary events and committed snapshots are traceable; repeated runs with identical included inputs produce matching replay evidence. Durable storage, flight-data correlation and operational qualification remain separate requirements. The existing telemetry recorder is in-memory only; trajectory comparison is not a high-order interpolator or validation against flight data. The second increment remains pending complete CI verification.
 
 ## Phase 6 — Application and visualization adapters
 

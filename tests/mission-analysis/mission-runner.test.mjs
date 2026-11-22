@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { err, identifier, ok, si } from "../../dist/foundation/index.js";
+import { executeMissionPlan, compareReplayEvidence } from "../../dist/mission-analysis/index.js";
+import { createDeterministicSimulationRuntime } from "../../dist/simulation-core/index.js";
+
+const epoch = Object.freeze({ iso8601: "2026-01-01T00:00:00Z", standard: "UTC" });
+const at = (elapsed) => Object.freeze({ epoch, elapsed: si.seconds(elapsed) });
+const scenario = () => Object.freeze({
+  id: identifier("mission-scenario"),
+  name: "Mission phase sequencing",
+  epoch,
+  vehicleDefinitions: [],
+  initialVehicleStates: [],
+  modelConfiguration: {},
+});
+const createRun = () => Object.freeze({
+  simulationId: identifier("mission-simulation"),
+  runId: identifier("mission-run"),
+  scenario: scenario(),
+  endAt: at(1),
+});
+
+function runtime(options = {}) {
+  const modelId = identifier("mission-state-model");
+  const result = createDeterministicSimulationRuntime([{
+    id: modelId,
+    role: "custom",
+    version: "1.2.0",
+    eventTypes: ["engine-cutoff", "stage-separation"],
+    advance(context) {
+      return ok({
+        ...context.state,
+        extensions: {
+          ...context.state.extensions,
+          integratedSeconds: Number(context.state.extensions.integratedSeconds ?? 0) + Number(context.duration),
+        },
+      });
+    },
+    handleEvent(context) {
+      if (options.failEvent === context.event.type) {
+        return err({
+          name: "DomainError",
+          code: "simulation.model-failed",
+          message: "Injected deterministic event-handler failure",
+        });
+      }
+      return ok({
+        ...context.state,
+        extensions: {
+          ...context.state.extensions,
+          [context.event.type]: context.event.at.elapsed,
+        },
+      });
+    },
+  }]);
+  assert.equal(result.ok, true);
+  return result.value;
+}
+
+function plan(overrides = {}) {
+  return {
+    missionId: "orbital-demo-001",
+    missionVersion: "1.0.0",
+    createRun: createRun(),
+    phases: [
+      {
+        id: "powered",
+        name: "Powered ascent",
+        kind: "powered-flight",
+        duration: si.seconds(0.4),
+        eventsAtEnd: [{ id: "cutoff-01", type: "engine-cutoff", payload: { reason: "planned-burn-complete" } }],
+      },
+      { id: "coast", name: "Coast", kind: "coast", duration: si.seconds(0.6) },
+    ],
+    solverSettings: {
+      method: "Dormand-Prince-5(4)",
+      relativeTolerance: 1e-9,
+      absoluteTolerances: [1e-4, 1e-7],
+      maximumStepSeconds: 0.1,
+    },
+    dataSources: [
+      { id: "atmosphere", version: "COESA-1976", uri: "urn:reference:coesa-1976" },
+    ],
+    ...overrides,
+  };
+}
+
+test("executes mission phases and dispatches planned events at exact phase boundaries", async () => {
+  const result = await executeMissionPlan(runtime(), plan());
+  assert.equal(result.ok, true);
+  assert.equal(result.value.status, "completed");
+  assert.equal(result.value.run.status, "completed");
+  assert.equal(result.value.snapshots.length, 3);
+  assert.deepEqual(result.value.run.metadata.processedEventIds, ["cutoff-01"]);
+  assert.equal(result.value.run.snapshot.state.extensions["engine-cutoff"], 0.4);
+  assert.equal(result.value.run.snapshot.state.extensions.integratedSeconds, 1);
+  assert.equal(result.value.replayEvidence.snapshotCount, 3);
+  assert.equal(Object.isFrozen(result.value.replayManifest.phases), true);
+});
+
+test("same scenario, phase schedule, model versions and outputs create matching replay evidence", async () => {
+  const first = await executeMissionPlan(runtime(), plan());
+  const second = await executeMissionPlan(runtime(), plan());
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+  assert.equal(compareReplayEvidence(first.value.replayEvidence, second.value.replayEvidence).matched, true);
+  assert.equal(first.value.replayManifestFingerprint, second.value.replayManifestFingerprint);
+});
+
+test("returns a failed outcome at the phase boundary while retaining the last committed snapshot", async () => {
+  const failurePlan = plan({
+    phases: [
+      { id: "powered", name: "Powered ascent", kind: "powered-flight", duration: si.seconds(0.5) },
+      {
+        id: "separation",
+        name: "Stage separation",
+        kind: "stage-separation",
+        duration: si.seconds(0.5),
+        eventsAtEnd: [{ id: "sep-01", type: "stage-separation" }],
+      },
+    ],
+  });
+  const result = await executeMissionPlan(runtime({ failEvent: "stage-separation" }), failurePlan);
+  assert.equal(result.ok, true);
+  assert.equal(result.value.status, "failed");
+  assert.equal(result.value.run.status, "failed");
+  assert.equal(result.value.failedPhaseIndex, 1);
+  assert.equal(result.value.failure.code, "simulation.model-failed");
+  assert.equal(result.value.run.snapshot.sequence, 1);
+  assert.equal(result.value.run.snapshot.state.at.elapsed, 0.5);
+  assert.equal(result.value.snapshots.length, 2);
+});
+
+test("rejects an incomplete phase schedule before creating a runtime run", async () => {
+  const base = runtime();
+  let createCalled = false;
+  const wrapped = {
+    createRun: async (request) => {
+      createCalled = true;
+      return base.createRun(request);
+    },
+    advance: (request) => base.advance(request),
+    getRun: (runId) => base.getRun(runId),
+    scheduleEvent: (request) => base.scheduleEvent(request),
+    cancelRun: (runId) => base.cancelRun(runId),
+  };
+  const invalid = plan({ phases: [
+    { id: "only", name: "Too short", kind: "coast", duration: si.seconds(0.5) },
+  ] });
+  const result = await executeMissionPlan(wrapped, invalid);
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "simulation.invalid-time");
+  assert.equal(createCalled, false);
+});
+
+test("normalizes final interval for decimal schedules without overshooting mission end", async () => {
+  const decimal = plan({
+    createRun: Object.freeze({ ...createRun(), endAt: at(0.3) }),
+    phases: [
+      { id: "burn", name: "Burn", kind: "powered-flight", duration: si.seconds(0.1) },
+      { id: "coast", name: "Coast", kind: "coast", duration: si.seconds(0.2) },
+    ],
+  });
+  const result = await executeMissionPlan(runtime(), decimal);
+  assert.equal(result.ok, true);
+  assert.equal(result.value.status, "completed");
+  assert.equal(result.value.run.snapshot.state.at.elapsed, 0.3);
+  assert.equal(result.value.replayManifest.phases[1].duration, 0.3 - 0.1);
+});

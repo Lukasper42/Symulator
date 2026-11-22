@@ -79,6 +79,10 @@
     "./trajectory-analysis": {
       "types": "./dist/trajectory-analysis/index.d.ts",
       "default": "./dist/trajectory-analysis/index.js"
+    },
+    "./mission-analysis": {
+      "types": "./dist/mission-analysis/index.d.ts",
+      "default": "./dist/mission-analysis/index.js"
     }
   },
   "scripts": {

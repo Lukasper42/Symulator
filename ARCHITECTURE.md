@@ -45,6 +45,7 @@ The diagram expresses allowed dependency direction, not runtime behavior. It doe
 | `orbital-mechanics` | Orbit-state and gravitational-model contracts | `foundation`, `mathematics`, `coordinate-systems` |
 | `simulation-core` | Scenario, model, event, immutable snapshot, run lifecycle, and deterministic orchestration runtime | `foundation`, `vehicle-models`; runtime implementations remain independent of application and adapter modules |
 | `telemetry` | Immutable sample/frame contracts, append-only in-memory recording, archive restore/replay and channel queries | `foundation`, `mathematics`, read-only core snapshots |
+| `mission-analysis` | Validated mission phases, boundary event scheduling, provenance manifests and replay evidence | `foundation`, `simulation-core` |
 | `trajectory-analysis` | Frame/epoch-checked trajectory summaries and time-aligned run comparison | `foundation`, `mathematics` |
 | `visualization-3d` | Renderer-agnostic scene/frame/data-adapter contracts | `foundation`, `mathematics`, `coordinate-systems`, telemetry/view contracts; never a concrete renderer |
 | `configuration` | Versioned simulation/configuration document contracts and validation reporting types | `foundation` |
@@ -217,3 +218,14 @@ Throw exceptions only for programmer defects or unrecoverable invariant violatio
 Future implementations must make model version, scenario version, epoch, tolerances, environmental datasets, and stochastic seeds explicit. Results intended for comparison must be immutable and traceable to this metadata.
 
 The simulator is a civil software tool, not a source of certified flight decisions. Validation, uncertainty treatment, numerical verification, and domain-expert review are separate future milestones; this scaffold does not claim any of them.
+
+
+## Phase 5 mission and orbital-analysis boundaries
+
+The mission-analysis module composes the deterministic runtime without moving physical equations into the kernel. A plan declares a versioned scenario, ordered phase intervals, solver settings and external data-source provenance. Each phase boundary may schedule registered event types; handlers execute in the kernel's normal dependency order. A phase or handler failure retains the last committed snapshot.
+
+Replay manifests include scenario/run identity, end time, normalized phase/event schedule, kernel version, model order/versions, solver settings and versioned data-source references. Snapshot evidence uses canonical JSON and FNV-1a 64-bit fingerprints. These are intentionally non-cryptographic diagnostics, not signatures or authentication.
+
+The orbital-mechanics module exposes instantaneous osculating two-body elements. Its Cartesian state must already be expressed relative to the named primary in a suitable inertial frame, and the gravitational parameter must describe that same primary. Undefined classical angles in circular/equatorial singular cases are null. This calculation is not orbit propagation and does not include perturbations.
+
+Mission phase names are workflow boundaries only. They do not automatically execute engine cutoff, propellant-state reset, stage separation, GNC, payload deployment or recovery physics. Those require separately verified domain models and registered handlers.
