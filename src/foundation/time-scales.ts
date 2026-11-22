@@ -15,12 +15,6 @@ const UNIX_MJD = 40_587;
 const TT_MINUS_TAI_SECONDS = 32.184;
 const TDB_APPROXIMATION_UNCERTAINTY_SECONDS = 50e-6;
 
-/**
- * Reproducibility metadata for built-in time-scale conversions.
- * The TDB approximation is geocentric, intended only for <=50 microsecond
- * applications over 1980-2100; high-precision work must inject SOFA/ERFA or
- * an ephemeris-derived implementation instead.
- */
 export const TIME_SCALE_MODEL = Object.freeze({
   version: "symulator-time-scales-1",
   leapSecondTableVersion: "IERS Bulletin C 72 (2026-07-06)",
@@ -50,7 +44,11 @@ interface ParsedCalendar {
   readonly second: number;
   readonly fraction: number;
   readonly date: string;
-  readonly standard: TimeStandard;
+}
+
+interface SplitSeconds {
+  readonly day: number;
+  readonly second: number;
 }
 
 function error(code: DomainError["code"], message: string): DomainError {
@@ -90,11 +88,27 @@ function pad(value: number, width = 2): string {
   return String(value).padStart(width, "0");
 }
 
+function normalize(day: number, second: number): SplitSeconds {
+  const wholeDays = Math.floor(second / SECONDS_PER_DAY);
+  return Object.freeze({
+    day: day + wholeDays,
+    second: second - wholeDays * SECONDS_PER_DAY,
+  });
+}
+
+function addSplit(left: SplitSeconds, seconds: number): SplitSeconds {
+  return normalize(left.day, left.second + seconds);
+}
+
+function compareSplit(left: SplitSeconds, right: SplitSeconds): -1 | 0 | 1 {
+  if (left.day !== right.day) return left.day < right.day ? -1 : 1;
+  return left.second < right.second ? -1 : left.second > right.second ? 1 : 0;
+}
+
 function parseEpoch(epoch: Epoch): ParsedCalendar | undefined {
   if (!isValidEpoch(epoch)) return undefined;
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,18}))?(Z)?$/.exec(epoch.iso8601);
   if (match === null) return undefined;
-  const fraction = match[7] === undefined ? 0 : Number("0." + match[7]);
   return {
     year: Number(match[1]),
     month: Number(match[2]),
@@ -102,142 +116,146 @@ function parseEpoch(epoch: Epoch): ParsedCalendar | undefined {
     hour: Number(match[4]),
     minute: Number(match[5]),
     second: Number(match[6]),
-    fraction,
+    fraction: match[7] === undefined ? 0 : Number("0." + match[7]),
     date: match[1] + "-" + match[2] + "-" + match[3],
-    standard: epoch.standard,
   };
 }
 
-function nominalSeconds(calendar: ParsedCalendar): number {
-  return daysFromCivil(calendar.year, calendar.month, calendar.day) * SECONDS_PER_DAY +
-    calendar.hour * 3_600 + calendar.minute * 60 + calendar.second + calendar.fraction;
+function calendarToSplit(calendar: ParsedCalendar): SplitSeconds {
+  return normalize(
+    daysFromCivil(calendar.year, calendar.month, calendar.day),
+    calendar.hour * 3_600 + calendar.minute * 60 + calendar.second + calendar.fraction,
+  );
 }
 
-function tdbMinusTtSeconds(ttUnixSeconds: number): number {
-  const julianDateTt = 2_440_587.5 + ttUnixSeconds / SECONDS_PER_DAY;
-  const meanAnomaly = 6.24 + 0.017_202 * (julianDateTt - 2_451_545);
+function supportedTdbDate(value: SplitSeconds): boolean {
+  const { year } = civilFromDays(value.day);
+  return year >= 1980 && year <= 2100;
+}
+
+function tdbMinusTtSeconds(tt: SplitSeconds): number {
+  const daysSinceJ2000 = tt.day + 2_440_587.5 - 2_451_545 + tt.second / SECONDS_PER_DAY;
+  const meanAnomaly = 6.24 + 0.017_202 * daysSinceJ2000;
   return 0.001_657 * Math.sin(meanAnomaly);
 }
 
-function supportedTdbDate(seconds: number): boolean {
-  const day = Math.floor(seconds / SECONDS_PER_DAY);
-  const { year, month, day: date } = civilFromDays(day);
-  return (year > 1980 || (year === 1980 && month >= 1)) &&
-    (year < 2101 || (year === 2100 && month <= 12 && date <= 31));
-}
-
-function epochToTaiSeconds(epoch: Epoch): Result<number, DomainError> {
+/** Return a TAI representation without combining day count and sub-day seconds. */
+function epochToTai(epoch: Epoch): Result<SplitSeconds, DomainError> {
   const calendar = parseEpoch(epoch);
   if (calendar === undefined) {
     return err(error("time.invalid-epoch", "Cannot convert an invalid epoch label."));
   }
-  const nominal = nominalSeconds(calendar);
+  const nominal = calendarToSplit(calendar);
 
   if (epoch.standard === "UTC") {
     const offset = taiMinusUtcForDate(calendar.date);
     if (offset === undefined) {
       return err(error("time.invalid-instant", "UTC conversion is outside the versioned IERS leap-second table coverage."));
     }
-    if (calendar.date === "2027-01-01" && nominal % SECONDS_PER_DAY !== 0) {
+    if (calendar.date === "2027-01-01" && (calendar.hour !== 0 || calendar.minute !== 0 || calendar.second !== 0 || calendar.fraction !== 0)) {
       return err(error("time.invalid-instant", "The leap-second table is confirmed only through 2027-01-01T00:00:00Z; refresh Bulletin C before later UTC conversions."));
     }
-    return ok(nominal + offset);
+    return ok(addSplit(
+      { day: daysFromCivil(calendar.year, calendar.month, calendar.day), second: 0 },
+      calendar.hour * 3_600 + calendar.minute * 60 + calendar.second + calendar.fraction + offset,
+    ));
   }
 
   if (epoch.standard === "TAI") return ok(nominal);
-  if (epoch.standard === "TT") return ok(nominal - TT_MINUS_TAI_SECONDS);
+  if (epoch.standard === "TT") return ok(addSplit(nominal, -TT_MINUS_TAI_SECONDS));
 
   if (!supportedTdbDate(nominal)) {
     return err(error("time.invalid-instant", "The built-in TDB approximation is supported only from 1980-01-01 through 2100-12-31."));
   }
   let tt = nominal;
   for (let iteration = 0; iteration < 4; iteration += 1) {
-    tt = nominal - tdbMinusTtSeconds(tt);
+    tt = addSplit(nominal, -tdbMinusTtSeconds(tt));
   }
-  return ok(tt - TT_MINUS_TAI_SECONDS);
+  return ok(addSplit(tt, -TT_MINUS_TAI_SECONDS));
 }
 
-function formatLinearEpoch(seconds: number, standard: "TAI" | "TT" | "TDB"): Result<Epoch, DomainError> {
-  if (!Number.isFinite(seconds)) {
-    return err(error("time.invalid-instant", "Time-scale conversion produced a non-finite timestamp."));
+function formatLinearEpoch(value: SplitSeconds, standard: "TAI" | "TT" | "TDB"): Result<Epoch, DomainError> {
+  if (!Number.isFinite(value.day) || !Number.isFinite(value.second) ||
+      value.second < 0 || value.second >= SECONDS_PER_DAY) {
+    return err(error("time.invalid-instant", "Split time must have a finite day and seconds within one day."));
   }
-  let whole = Math.floor(seconds);
-  let nanos = Math.round((seconds - whole) * 1e9);
+  let whole = Math.floor(value.second);
+  let nanos = Math.round((value.second - whole) * 1e9);
+  let day = value.day;
   if (nanos >= 1e9) {
     whole += 1;
     nanos = 0;
   }
-  const days = Math.floor(whole / SECONDS_PER_DAY);
-  const withinDay = whole - days * SECONDS_PER_DAY;
-  const { year, month, day } = civilFromDays(days);
+  if (whole >= SECONDS_PER_DAY) {
+    day += 1;
+    whole -= SECONDS_PER_DAY;
+  }
+  const { year, month, day: date } = civilFromDays(day);
   if (year < 1 || year > 9999) {
     return err(error("time.invalid-instant", "Converted calendar year is outside the supported four-digit ISO range."));
   }
-  const hour = Math.floor(withinDay / 3_600);
-  const minute = Math.floor((withinDay - hour * 3_600) / 60);
-  const second = withinDay - hour * 3_600 - minute * 60;
+  const hour = Math.floor(whole / 3_600);
+  const minute = Math.floor((whole - hour * 3_600) / 60);
+  const second = whole - hour * 3_600 - minute * 60;
   const fraction = nanos === 0 ? "" : "." + String(nanos).padStart(9, "0").replace(/0+$/, "");
   return createEpoch(
-    pad(year, 4) + "-" + pad(month) + "-" + pad(day) + "T" +
+    pad(year, 4) + "-" + pad(month) + "-" + pad(date) + "T" +
       pad(hour) + ":" + pad(minute) + ":" + pad(second) + fraction,
     standard,
   );
 }
 
-function taiSecondsToUtcEpoch(taiSeconds: number): Result<Epoch, DomainError> {
-  if (!Number.isFinite(taiSeconds)) {
+function taiToUtc(tai: SplitSeconds): Result<Epoch, DomainError> {
+  if (!Number.isFinite(tai.day) || !Number.isFinite(tai.second)) {
     return err(error("time.invalid-instant", "TAI instant must be finite."));
   }
-  let day = Math.floor((taiSeconds - 37) / SECONDS_PER_DAY);
-  for (let adjustment = 0; adjustment < 8; adjustment += 1) {
+  for (let day = tai.day - 1; day <= tai.day; day += 1) {
     const date = civilFromDays(day);
     const dateKey = pad(date.year, 4) + "-" + pad(date.month) + "-" + pad(date.day);
     const offset = taiMinusUtcForDate(dateKey);
-    if (offset === undefined) break;
-    const start = day * SECONDS_PER_DAY + offset;
+    if (offset === undefined) continue;
     const next = civilFromDays(day + 1);
     const nextKey = pad(next.year, 4) + "-" + pad(next.month) + "-" + pad(next.day);
     const nextOffset = taiMinusUtcForDate(nextKey);
-    if (nextOffset === undefined) break;
-    const end = (day + 1) * SECONDS_PER_DAY + nextOffset;
-    if (taiSeconds >= start && taiSeconds < end) {
-      const withinDay = taiSeconds - start;
-      if (withinDay >= SECONDS_PER_DAY) {
-        const leapFraction = withinDay - SECONDS_PER_DAY;
-        const leapNanos = Math.round(leapFraction * 1e9);
-        const fraction = leapNanos === 0 ? "" : "." + String(leapNanos).padStart(9, "0").replace(/0+$/, "");
-        return createEpoch(dateKey + "T23:59:60" + fraction + "Z", "UTC");
+    if (nextOffset === undefined) continue;
+    const start = normalize(day, offset);
+    const end = normalize(day + 1, nextOffset);
+    if (compareSplit(tai, start) >= 0 && compareSplit(tai, end) < 0) {
+      const elapsed = (tai.day - day) * SECONDS_PER_DAY + tai.second - offset;
+      if (elapsed >= SECONDS_PER_DAY) {
+        const fraction = elapsed - SECONDS_PER_DAY;
+        const nanos = Math.round(fraction * 1e9);
+        const fractionalText = nanos === 0 ? "" : "." + String(nanos).padStart(9, "0").replace(/0+$/, "");
+        return createEpoch(dateKey + "T23:59:60" + fractionalText + "Z", "UTC");
       }
-      const linear = formatLinearEpoch(day * SECONDS_PER_DAY + withinDay, "TAI");
-      if (!linear.ok) return linear;
-      return createEpoch(linear.value.iso8601 + "Z", "UTC");
+      const utcDateTime = formatLinearEpoch(
+        normalize(day, elapsed),
+        "TAI",
+      );
+      if (!utcDateTime.ok) return utcDateTime;
+      return createEpoch(utcDateTime.value.iso8601 + "Z", "UTC");
     }
-    day += taiSeconds < start ? -1 : 1;
   }
   return err(error("time.invalid-instant", "TAI instant is outside the published UTC leap-second table coverage."));
 }
 
-function absoluteTaiSeconds(instant: TimeInstant): Result<number, DomainError> {
-  if (
-    !isValidEpoch(instant.epoch) ||
-    !Number.isFinite(instant.elapsed) ||
-    instant.elapsed < 0
-  ) {
+function absoluteTai(instant: TimeInstant): Result<SplitSeconds, DomainError> {
+  if (!isValidEpoch(instant.epoch) || !Number.isFinite(instant.elapsed) || instant.elapsed < 0) {
     return err(error("time.invalid-instant", "Time conversion requires a valid epoch and finite non-negative elapsed SI seconds."));
   }
-  const epochTai = epochToTaiSeconds(instant.epoch);
+  const epochTai = epochToTai(instant.epoch);
   if (!epochTai.ok) return epochTai;
-  const absolute = epochTai.value + instant.elapsed;
-  if (!Number.isFinite(absolute)) {
+  const elapsed = addSplit(epochTai.value, instant.elapsed);
+  if (!Number.isFinite(elapsed.day) || !Number.isFinite(elapsed.second)) {
     return err(error("time.invalid-instant", "Elapsed-time addition overflowed."));
   }
-  return ok(absolute);
+  return ok(elapsed);
 }
 
 /**
- * Convert an instant by preserving its physical instant and returning a new
- * target-scale epoch with zero elapsed duration. UTC is bounded by the IERS
- * leap-second table. TDB uses an explicitly low-precision geocentric model.
+ * Convert an instant preserving its physical instant. UTC is bounded by the
+ * published IERS leap-second table; TDB uses the documented geocentric
+ * 50-microsecond simplified model rather than a high-precision ephemeris.
  */
 export function convertTimeInstant(
   instant: TimeInstant,
@@ -246,22 +264,22 @@ export function convertTimeInstant(
   if (!["UTC", "TAI", "TT", "TDB"].includes(targetStandard)) {
     return err(error("time.invalid-instant", "Target time standard is unsupported."));
   }
-  const tai = absoluteTaiSeconds(instant);
+  const tai = absoluteTai(instant);
   if (!tai.ok) return tai;
 
   let targetEpoch: Result<Epoch, DomainError>;
   if (targetStandard === "UTC") {
-    targetEpoch = taiSecondsToUtcEpoch(tai.value);
+    targetEpoch = taiToUtc(tai.value);
   } else if (targetStandard === "TAI") {
     targetEpoch = formatLinearEpoch(tai.value, "TAI");
   } else if (targetStandard === "TT") {
-    targetEpoch = formatLinearEpoch(tai.value + TT_MINUS_TAI_SECONDS, "TT");
+    targetEpoch = formatLinearEpoch(addSplit(tai.value, TT_MINUS_TAI_SECONDS), "TT");
   } else {
-    const tt = tai.value + TT_MINUS_TAI_SECONDS;
+    const tt = addSplit(tai.value, TT_MINUS_TAI_SECONDS);
     if (!supportedTdbDate(tt)) {
       return err(error("time.invalid-instant", "The built-in TDB approximation is supported only from 1980-01-01 through 2100-12-31."));
     }
-    targetEpoch = formatLinearEpoch(tt + tdbMinusTtSeconds(tt), "TDB");
+    targetEpoch = formatLinearEpoch(addSplit(tt, tdbMinusTtSeconds(tt)), "TDB");
   }
   if (!targetEpoch.ok) return targetEpoch;
   const convertedInstant = createTimeInstant(targetEpoch.value, 0);
