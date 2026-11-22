@@ -97,7 +97,7 @@ export function createTimeInstant(
     return err(timeError("time.invalid-instant", "Elapsed time must be finite and non-negative SI seconds."));
   }
   return ok(Object.freeze({
-    epoch,
+    epoch: Object.freeze({ iso8601: epoch.iso8601, standard: epoch.standard }),
     elapsed: si.seconds(elapsedSeconds),
   }));
 }
@@ -129,7 +129,10 @@ export function addSeconds(
     return err(timeError("time.invalid-instant", "Time arithmetic must remain finite and cannot precede elapsed time zero."));
   }
   return ok(Object.freeze({
-    epoch: instant.epoch,
+    epoch: Object.freeze({
+      iso8601: instant.epoch.iso8601,
+      standard: instant.epoch.standard,
+    }),
     elapsed: si.seconds(elapsed),
   }));
 }
