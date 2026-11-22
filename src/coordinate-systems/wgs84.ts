@@ -1,4 +1,4 @@
-import { err, si } from "../foundation/index.js";
+import { err, ok, si } from "../foundation/index.js";
 import type { DomainError, Meters, Result } from "../foundation/index.js";
 import type { Vector3 } from "../mathematics/index.js";
 import { vector3 } from "../mathematics/index.js";

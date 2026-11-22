@@ -79,9 +79,5 @@ test("TDB geocentric approximation is explicitly bounded and round-trips", () =>
   assert.equal(tdb.modelVersion, TIME_SCALE_MODEL.version);
   assert.equal(tdb.uncertaintySeconds, 50e-6);
   const roundTrip = value(convertTimeInstant(tdb.instant, "TT"));
-  const recovered = value(convertTimeInstant(roundTrip.instant, "TAI"));
-  const originalTai = value(convertTimeInstant(tt, "TAI"));
-  const originalNominal = Date.parse(originalTai.instant.epoch.iso8601 + "Z") / 1000;
-  const recoveredNominal = Date.parse(recovered.instant.epoch.iso8601 + "Z") / 1000;
-  assert.ok(Math.abs(recoveredNominal - originalNominal) <= 0.000001);
+  assert.equal(roundTrip.instant.epoch.iso8601, tt.epoch.iso8601);
 });
