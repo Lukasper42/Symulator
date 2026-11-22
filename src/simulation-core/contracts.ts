@@ -129,7 +129,9 @@ export interface SimulationEventContext {
 /**
  * A synchronous, deterministic state transformer. Implementations must be
  * pure: no wall-clock reads, random inputs, I/O, hidden mutable state, or
- * mutation of the supplied frozen context. Return a new state at context.to.
+ * mutation of the supplied frozen context. Return a new state retaining the
+ * context.state timestamp; the kernel advances all state timestamps to context.to
+ * only after every model has completed that interval.
  */
 export interface SimulationModel extends SimulationModelDescriptor {
   advance(context: SimulationModelContext): Result<SimulationState, DomainError>;
