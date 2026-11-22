@@ -19,6 +19,15 @@ export const DOMAIN_ERROR_CODES = [
   "simulation.dependency-cycle",
   "simulation.event-invalid",
   "simulation.event-unhandled",
+  "mathematics.invalid-input",
+  "mathematics.zero-norm",
+  "mathematics.singular-matrix",
+  "mathematics.degenerate-quaternion",
+  "time.invalid-epoch",
+  "time.invalid-instant",
+  "coordinate.frame-mismatch",
+  "coordinate.epoch-mismatch",
+  "coordinate.transform-invalid",
   "validation.failed",
 ] as const;
 
