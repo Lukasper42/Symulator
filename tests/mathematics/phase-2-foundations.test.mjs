@@ -132,7 +132,7 @@ test("matrix transpose, multiplication, determinant, and inverse match an indepe
   closeVector(mapped, { x: 14, y: 14, z: 17 });
 });
 
-test("matrix inversion rejects singular and poorly conditioned matrices using caller tolerance", () => {
+test("matrix inversion rejects singular and near-singular relative determinants using caller tolerance", () => {
   const singular = value(matrix3(
     1, 2, 3,
     2, 4, 6,
@@ -146,6 +146,16 @@ test("matrix inversion rejects singular and poorly conditioned matrices using ca
   const invalidTolerance = invertMatrix3(identity, 0);
   assert.equal(invalidTolerance.ok, false);
   assert.equal(invalidTolerance.error.code, "mathematics.invalid-input");
+
+  const largeScale = value(matrix3(
+    1e150, 0, 0,
+    0, 1e150, 0,
+    0, 0, 1e150,
+  ));
+  const largeInverse = value(invertMatrix3(largeScale, 1e-12));
+  close(largeInverse.m11, 1e-150, 1e-162);
+  close(largeInverse.m22, 1e-150, 1e-162);
+  close(largeInverse.m33, 1e-150, 1e-162);
 });
 
 test("unit quaternion axis-angle rotation agrees with right-handed 90-degree reference", () => {
@@ -295,5 +305,29 @@ test("time epochs validate calendars and refuse implicit time-scale conversion",
   assert.equal(incomparable.error.code, "time.invalid-instant");
 
   assert.equal(addSeconds(t0, si.seconds(-1)).ok, false);
+  assert.equal(addSeconds({ epoch: utcEpoch, elapsed: si.seconds(-1) }, si.seconds(2)).ok, false);
   assert.equal(createTimeInstant(utcEpoch, Number.NaN).ok, false);
+});
+
+test("rigid transform composition combines declared angular rates in the destination frame", () => {
+  const frameA = identifier("angular-frame-a");
+  const frameB = identifier("angular-frame-b");
+  const frameC = identifier("angular-frame-c");
+  const transformAB = value(createRigidTransform(
+    frameA, frameB, t0,
+    { x: si.meters(0), y: si.meters(0), z: si.meters(0) },
+    identityQuaternion(),
+    { x: si.radiansPerSecond(0), y: si.radiansPerSecond(0), z: si.radiansPerSecond(1) },
+  ));
+  const transformBC = value(createRigidTransform(
+    frameB, frameC, t0,
+    { x: si.meters(0), y: si.meters(0), z: si.meters(0) },
+    identityQuaternion(),
+    { x: si.radiansPerSecond(0), y: si.radiansPerSecond(0), z: si.radiansPerSecond(2) },
+  ));
+
+  const composed = value(composeRigidTransforms(transformAB, transformBC));
+  close(composed.angularVelocity.z, 3);
+  const inverse = value(invertRigidTransform(transformAB));
+  close(inverse.angularVelocity.z, -1);
 });
