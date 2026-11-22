@@ -1,6 +1,10 @@
 import { DOMAIN_ERROR_CODES, err, ok } from "../foundation/index.js";
 import type { DomainError, Result } from "../foundation/index.js";
-import type { SimulationRun } from "../simulation-core/index.js";
+import type {
+  AdvanceSimulationRequest,
+  CreateSimulationRunRequest,
+  SimulationRun,
+} from "../simulation-core/index.js";
 import type {
   ApplicationDependencies,
   ApplicationRunOutcome,
@@ -253,11 +257,11 @@ export function createSimulationApplication(
   });
 
   const application: SimulationApplication = Object.freeze({
-    createRun: (request) => executeRunOperation(
+    createRun: (request: CreateSimulationRunRequest) => executeRunOperation(
       () => stableRuntime.createRun(request),
       stableDependencies,
     ),
-    advanceRun: (request) => executeRunOperation(
+    advanceRun: (request: AdvanceSimulationRequest) => executeRunOperation(
       () => stableRuntime.advance(request),
       stableDependencies,
     ),
