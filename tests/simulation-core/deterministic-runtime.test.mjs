@@ -15,7 +15,7 @@ function time(elapsed) {
 
 function scenario(configuration = { alpha: { rate: 2 } }) {
   return {
-    id: identifier("scenario-id")("scenario-001"),
+    id: identifier("scenario-001"),
     name: "Deterministic kernel contract case",
     epoch,
     vehicleDefinitions: [],
@@ -25,8 +25,8 @@ function scenario(configuration = { alpha: { rate: 2 } }) {
 }
 
 function recorderModels() {
-  const alphaId = identifier("model-id")("alpha");
-  const betaId = identifier("model-id")("beta");
+  const alphaId = identifier("alpha");
+  const betaId = identifier("beta");
 
   const alpha = {
     id: alphaId,
@@ -89,8 +89,8 @@ function makeRuntime(models = recorderModels()) {
 
 async function makeRun(runtime, runId = "run-001", end = 1) {
   const created = await runtime.createRun({
-    simulationId: identifier("simulation-id")("simulation-001"),
-    runId: identifier("simulation-run-id")(runId),
+    simulationId: identifier("simulation-001"),
+    runId: identifier(runId),
     scenario: scenario(),
     endAt: time(end),
   });
@@ -145,8 +145,8 @@ test("same inputs and model versions produce identical state and metadata", asyn
 });
 
 test("rejects dependency cycles and missing dependencies at model registration", () => {
-  const a = identifier("model-id")("a");
-  const b = identifier("model-id")("b");
+  const a = identifier("a");
+  const b = identifier("b");
   const cycle = createDeterministicSimulationRuntime([
     { id: a, role: "custom", version: "1", dependsOn: [b], advance: ({ state }) => ok(state) },
     { id: b, role: "custom", version: "1", dependsOn: [a], advance: ({ state }) => ok(state) },
@@ -170,7 +170,7 @@ test("rejects dependency cycles and missing dependencies at model registration",
 test("model failures are returned and an advance is transactional", async () => {
   const runtime = makeRuntime([
     {
-      id: identifier("model-id")("failure"),
+      id: identifier("failure"),
       role: "custom",
       version: "1",
       advance: () => err({
@@ -249,7 +249,7 @@ test("rejects unhandled, duplicate, and epoch-incompatible events", async () => 
 
 test("returns stable not-found errors and immutable snapshots", async () => {
   const runtime = makeRuntime();
-  const missing = await runtime.getRun(identifier("simulation-run-id")("does-not-exist"));
+  const missing = await runtime.getRun(identifier("does-not-exist"));
   assert.equal(missing.ok, false);
   assert.equal(missing.error.code, "simulation.run-not-found");
 
