@@ -11,15 +11,21 @@ This roadmap is a sequencing guide, not a claim that the listed capabilities alr
 
 Exit condition: the scaffold type-checks and provides clear ownership for future work. No simulation behavior is required or implied.
 
-## Phase 1 — Deterministic simulation kernel
+## Phase 1 — Deterministic simulation kernel (implementation in progress)
 
-- define executable scenario/state lifecycle semantics;
-- implement a deterministic simulation clock and state snapshot policy;
-- implement model registration, dependency ordering, event contracts, and reproducibility metadata;
-- establish baseline unit and contract tests.
+Implemented in the current development branch:
 
-Exit condition: a minimal kernel can coordinate deliberately simple, verified test-double models without any UI or renderer.
+- deterministic run creation with caller-supplied simulation/run identifiers and explicit scenario epoch/end time;
+- immutable scenario inputs, state snapshots, and monotonically increasing snapshot sequence;
+- model registration with stable IDs/versions, dependency validation, deterministic topological ordering, and lexical tie-breaking;
+- synchronous model advancement with Result-based errors and transactional publication (failed advances do not replace the last committed snapshot);
+- event registration, validation, deterministic ordering, exact-time interval segmentation, and dependency-ordered event dispatch;
+- run lookup/cancellation and deterministic run metadata (kernel version, end instant, model order/versions, advance count, and event IDs);
+- built-in Node test coverage and a GitHub Actions typecheck/build/test gate.
 
+Explicitly not included: physical models, numerical integration, persistence, content hashing, or proof that independently supplied model functions obey the deterministic/purity contract.
+
+Exit condition: the GitHub Actions workflow must pass typecheck, production build, and tests on this branch; then the kernel contracts and test coverage must receive review. Do not mark Phase 1 complete solely because the runtime interface exists or because a workflow has merely been created.
 ## Phase 2 — Mathematics, time, and coordinate foundations
 
 - implement and test immutable vector/matrix/quaternion operations;
