@@ -308,11 +308,17 @@ export async function simulateSixDofRocketFlight(
       // Keep the point-mass gravity evaluation on the configured body surface
       // for those trial states; the accepted event state is exactly at impact.
       const gravityPosition = altitude < 0 && radius > 0
-        ? Object.freeze({
-          x: si.meters(x * Number(c.referenceRadius) / radius),
-          y: si.meters(y * Number(c.referenceRadius) / radius),
-          z: si.meters(z * Number(c.referenceRadius) / radius),
-        })
+        ? (() => {
+          // Keep a millimetre of numerical clearance above the gravity
+          // provider's configured minimum radius to avoid a one-ULP undershoot.
+          const eventTrialRadius = Number(c.referenceRadius) + 1e-3;
+          const radialScale = eventTrialRadius / radius;
+          return Object.freeze({
+            x: si.meters(x * radialScale),
+            y: si.meters(y * radialScale),
+            z: si.meters(z * radialScale),
+          });
+        })()
         : position;
       const gravity = c.gravity.evaluate({
         at,
