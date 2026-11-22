@@ -2,7 +2,6 @@ import { err, ok, si } from "../foundation/index.js";
 import type {
   CelestialBodyId,
   DomainError,
-  InertiaTensor,
   Kilograms,
   Meters,
   MetersPerSecond,
@@ -12,10 +11,9 @@ import type {
   ReferenceFrameId,
   Result,
   TimeInstant,
-  UnitQuaternion,
-  Vector3,
   VehicleId,
 } from "../foundation/index.js";
+import type { InertiaTensor, UnitQuaternion, Vector3 } from "../mathematics/index.js";
 import {
   sampleUSStandardAtmosphere1976,
 } from "../atmospheric-models/index.js";
