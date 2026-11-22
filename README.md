@@ -2,7 +2,7 @@
 
 Symulator is a modular foundation for a future civil-aerospace simulation platform. It is being developed as scientific engineering software: verified behavior and explicit limitations take priority over demonstrations or feature count.
 
-The development branch now contains an executable deterministic simulation kernel, a numerical ODE integrator, physical vehicle/environment models, and a coupled six-degree-of-freedom rigid-body rocket-flight baseline. Phase 4 is complete for the explicitly documented reference-model scope. The repository is still not a flight-qualified mission simulator: guidance/navigation/control, validated vehicle-specific engine/aerodynamic databases, variable-mass inertia, automated multi-stage mission sequencing, high-fidelity atmosphere/gravity, and independent real-vehicle flight validation remain future work.
+The development branch contains an executable deterministic simulation kernel, numerical ODE integration, bounded physical vehicle/environment models, a coupled six-degree-of-freedom rigid-body rocket-flight baseline, and Phase 5 mission/telemetry/trajectory-analysis workflows. The first Phase 6 increment adds a host-independent application composition API for headless runtime use and optional telemetry/renderer-neutral visualization delivery. The repository is not yet a complete interactive or flight-qualified mission simulator: concrete UI/3D adapters, durable persistence, guidance/navigation/control, validated vehicle-specific databases, variable-mass inertia, automated physical staging, higher-fidelity environment models, and independent real-vehicle flight validation remain future work.
 
 ## Current implementation
 

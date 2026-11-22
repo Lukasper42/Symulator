@@ -1,1 +1,9 @@
-export type { ApplicationDependencies, SimulationApplication } from "./contracts.js";
+export { createSimulationApplication } from "./application.js";
+export type {
+  ApplicationDependencies,
+  ApplicationRunOutcome,
+  OutputDeliveryStatus,
+  SimulationApplication,
+  TelemetryFrameFactory,
+  VisualizationFrameFactory,
+} from "./contracts.js";

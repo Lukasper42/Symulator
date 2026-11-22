@@ -168,3 +168,12 @@ Replay manifests bind scenario, run identity, phase/event schedule, solver setti
 computeOsculatingOrbitalElements requires position/velocity relative to the declared primary in a suitable inertial frame and a matching gravitational parameter. It computes instantaneous two-body elements. Radial states are rejected; circular/equatorial singular angles are null. Parabolic states have no finite semi-major axis or apoapsis; hyperbolic states have negative semi-major axis and no apoapsis. The function does not propagate orbits or apply perturbations.
 
 Run npm run verify after changes. Reference tests should derive eccentric/inclined states independently from perifocal elements and check singular, parabolic and hyperbolic cases. No software test constitutes flight qualification or launch safety evidence.
+
+
+## Phase 6 application composition
+
+Use `createSimulationApplication` from the public application barrel to compose a host around a `SimulationRuntime`. A headless host needs only the runtime. If a telemetry sink is configured, also provide a deterministic `telemetryFrameFactory`. If a visualization port is configured, provide both projection factories; the visualization factory receives the exact telemetry frame created for that run.
+
+A successful application operation returns the committed `run` and independent output statuses. Inspect each status: `not-configured` means no port was selected, `published` means the adapter accepted the frame, and `failed` carries the adapter/projection error. Output delivery occurs after the runtime commits. Do not retry a simulation advance merely because a renderer or telemetry sink failed; retry or reconcile the failed output using the same committed run/snapshot.
+
+Projection functions must be deterministic, side-effect-free and based only on explicit run data. Do not synthesize attitude, frame, position, units or telemetry values when the source state does not provide them. The current increment is not a concrete web/desktop UI and does not supply durable persistence.

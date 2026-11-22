@@ -1,6 +1,6 @@
 # Roadmap
 
-This roadmap is a sequencing guide, not a claim that every listed capability already exists. Phases 1–4 are implemented and CI-verified for their explicitly documented supported scopes. Higher-fidelity mission, environment and control capabilities remain subsequent work.
+This roadmap is a sequencing guide, not a claim that every listed capability already exists. Phases 1–5 are implemented and CI-verified for their explicitly documented supported scopes. Phase 6 has a first host-independent application-orchestration increment; concrete UI, renderer and persistence adapters remain subsequent work.
 
 ## Phase 0 — Foundation (complete)
 
@@ -163,12 +163,21 @@ Exit condition: mission inputs, solver/model/data provenance, phase-boundary eve
 
 ## Phase 6 — Application and visualization adapters
 
-- build a composition root around the stable core APIs;
-- select UI and 3D rendering technology based on concrete requirements;
-- map immutable telemetry/snapshot data into renderer-specific scene updates;
-- add configuration authoring and persistence adapters.
+### Implemented first increment (not phase-complete)
 
-Exit condition: the application can be replaced or run headlessly without changing the simulation core.
+- `createSimulationApplication` composes the stable simulation runtime with optional telemetry and renderer-neutral visualization output ports;
+- host-supplied projection functions convert committed runs into telemetry frames and visualization frames without adding UI or renderer dependencies to the simulation core;
+- output delivery is reported independently from core run success. A telemetry or rendering failure is visible to the caller and is not misrepresented as a rollback of an already committed simulation state;
+- the composition root validates required adapters, captures the selected port methods, supports headless operation, and contains unexpected runtime/adapter exceptions at the application boundary.
+
+### Remaining Phase 6 work
+
+- implement a concrete CLI, web, or desktop host and a complete mission authoring/execution user path;
+- select and integrate a 3D renderer based on tested coordinate, precision and performance requirements;
+- provide durable, versioned configuration and telemetry persistence adapters;
+- add end-to-end tests that exercise the chosen host and real adapters.
+
+Exit condition: the application can be replaced or run headlessly without changing the simulation core; at least one supported host can create/validate a mission, run/pause/resume it, inspect telemetry, and save/reload results without data loss.
 
 ## Phase 7 — Verification, performance, and operational readiness
 

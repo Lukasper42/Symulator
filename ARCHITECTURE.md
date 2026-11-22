@@ -229,3 +229,12 @@ Replay manifests include scenario/run identity, end time, normalized phase/event
 The orbital-mechanics module exposes instantaneous osculating two-body elements. Its Cartesian state must already be expressed relative to the named primary in a suitable inertial frame, and the gravitational parameter must describe that same primary. Undefined classical angles in circular/equatorial singular cases are null. This calculation is not orbit propagation and does not include perturbations.
 
 Mission phase names are workflow boundaries only. They do not automatically execute engine cutoff, propellant-state reset, stage separation, GNC, payload deployment or recovery physics. Those require separately verified domain models and registered handlers.
+
+
+## Application composition and output delivery
+
+The application module is an outer composition boundary. `createSimulationApplication` receives a `SimulationRuntime` and may receive a telemetry sink and/or renderer-neutral visualization port. The host supplies explicit projection functions: one maps a committed `SimulationRun` to a `TelemetryFrame`; the other maps that run and telemetry frame to a `VisualizationFrame`. This keeps vehicle-specific telemetry extraction and scene semantics outside the simulation core.
+
+The runtime operation completes before output delivery begins. The application outcome therefore contains the committed run plus an independent delivery status for telemetry and visualization. If an output adapter fails, the run remains committed and the failure is returned in that output's status; the application does not claim that it rolled back state it cannot roll back. A runtime failure prevents output projection and publication. A headless host supplies only the runtime and receives `not-configured` output statuses.
+
+Projection functions must be deterministic for a given run, must not mutate it, and must not invent absent physical values. Visualization adapters must preserve the frame and simulation instant carried by the projected data. This increment provides orchestration only: it does not implement a browser/desktop UI, renderer, durable persistence provider, or complete mission editor.
