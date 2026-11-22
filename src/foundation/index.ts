@@ -25,10 +25,19 @@ export {
   createEpoch,
   createTimeInstant,
   differenceSeconds,
+  isPositiveLeapSecondDate,
   isValidEpoch,
   sameEpoch,
+  taiMinusUtcForDate,
+  UTC_LEAP_SECOND_TABLE,
 } from "./time.js";
 export type { Epoch, TimeInstant, TimeStandard } from "./time.js";
+export {
+  convertTimeInstant,
+  toModifiedJulianDateUtc,
+  TIME_SCALE_MODEL,
+} from "./time-scales.js";
+export type { TimeScaleConversion } from "./time-scales.js";
 export { si } from "./units.js";
 export type {
   CubicMeters,
