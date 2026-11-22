@@ -121,8 +121,10 @@ export function createIersEopDataset(input: Omit<IersEopDataset, "source" | "con
 
 /**
  * Parse the whitespace representation of IERS EOP 20u24 C04 0hUTC dX/dY.
- * Expected columns: YR MM DD HH MJD x y UT1-UTC dX dY xrt yrt LOD and
- * the corresponding formal errors. Only the five requested EOP sigmas are kept.
+ * Accepts the official fixed-width C04 ASCII layout (4(i4), f10.2,
+ * 2(f12.6), f12.7, ...) and whitespace-separated exports. Expected fields:
+ * YR MM DD HH MJD x y UT1-UTC dX dY xrt yrt LOD xEr yEr UT1Er dXEr dYEr.
+ * The 20u24 C04 series uses arcseconds for x/y/dX/dY and seconds for UT1-UTC.
  */
 export function parseIersC04DailyText(
   text: string,
@@ -140,9 +142,25 @@ export function parseIersC04DailyText(
     const line = rawLine.trim();
     if (line.length === 0 || line.startsWith("#")) continue;
     if (!/^\d{4}\s+\d{1,2}\s+\d{1,2}\s+/.test(line)) continue;
-    const columns = line.split(/\s+/).map(Number);
+    let columns: number[];
+    if (line.length >= 218) {
+      const widths = [
+        4, 4, 4, 4, 10,
+        12, 12, 12, 12, 12, 12, 12, 12,
+        12, 12, 12, 12, 12, 12, 12, 12,
+        12,
+      ];
+      let offset = 0;
+      columns = widths.map((width) => {
+        const raw = line.slice(offset, offset + width).trim();
+        offset += width;
+        return Number(raw);
+      });
+    } else {
+      columns = line.split(/\s+/).map(Number);
+    }
     if (columns.length < 18 || columns.some((value) => !Number.isFinite(value))) {
-      return err(dataError("IERS C04 row " + (lineIndex + 1) + " does not match the documented numeric column layout."));
+      return err(dataError("IERS C04 row " + (lineIndex + 1) + " does not match the official fixed-width or documented whitespace-separated numeric layout."));
     }
     const [year, month, day, hour] = columns;
     if (hour !== 0 || !Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
@@ -172,8 +190,8 @@ export function parseIersC04DailyText(
     });
   }
   return createIersEopDataset({
-    sourceUrl: metadata.sourceUrl ?? "https://datacenter.iers.org/eop.php",
-    series: "EOP 20u24 C04 IAU2000A dX/dY 0hUTC",
+    sourceUrl: metadata.sourceUrl ?? "https://datacenter.iers.org/data/254/eopc04_20u24.1962-now.txt",
+    series: "EOP 20u24 C04 IAU2000A dX dY 0hUTC",
     dataVersion: metadata.dataVersion,
     publishedAt: metadata.publishedAt,
     records,

@@ -111,8 +111,8 @@ test("geodetic conversion rejects undefined centre and out-of-range coordinates"
 
 test("IERS EOP dataset validates provenance, interpolation, uncertainty, and validity", () => {
   const dataset = value(createIersEopDataset({
-    sourceUrl: "https://datacenter.iers.org/eop.php",
-    series: "EOP 20u24 C04 IAU2000A dX/dY 0hUTC",
+    sourceUrl: "https://datacenter.iers.org/data/254/eopc04_20u24.1962-now.txt",
+    series: "EOP 20u24 C04 IAU2000A dX dY 0hUTC",
     dataVersion: "fixture-2026-11-21",
     publishedAt: "2026-11-21",
     records: [
@@ -148,12 +148,33 @@ test("IERS C04 parser reads the documented daily dX/dY column layout", () => {
   }).ok, false);
 });
 
+
+test("IERS C04 parser accepts the official fixed-width ASCII record format", () => {
+  const fixed = [
+    ["2023", 4], ["2", 4], ["25", 4], ["0", 4],
+    ["60000.00", 10], ["0.100000", 12], ["0.200000", 12],
+    ["0.3000000", 12], ["0.004000", 12], ["0.005000", 12],
+    ["0.000100", 12], ["0.000200", 12], ["0.0003000", 12],
+    ["0.000010", 12], ["0.000020", 12], ["0.0000300", 12],
+    ["0.000040", 12], ["0.000050", 12], ["0.000060", 12],
+    ["0.000070", 12], ["0.000080", 12], ["0.0000900", 12],
+  ].map(([value, width]) => String(value).padStart(Number(width), " ")).join("");
+  const dataset = value(parseIersC04DailyText(fixed, {
+    dataVersion: "eopc04.1962-now / 2026-11-21",
+    publishedAt: "2026-11-21",
+  }));
+  assert.equal(dataset.records[0].mjdUtc, 60000);
+  assert.equal(dataset.records[0].xPoleArcseconds, 0.1);
+  assert.equal(dataset.records[0].ut1MinusUtcSeconds, 0.3);
+  assert.equal(dataset.records[0].sigmaDXArcseconds, 0.00004);
+});
+
 test("IERS EOP can be resolved for an explicit UTC instant with provenance retained", () => {
   const epoch = value(createEpoch("2023-02-25T12:00:00Z", "UTC"));
   const instant = value(createTimeInstant(epoch, 0));
   const dataset = value(createIersEopDataset({
-    sourceUrl: "https://datacenter.iers.org/eop.php",
-    series: "EOP 20u24 C04 IAU2000A dX/dY 0hUTC",
+    sourceUrl: "https://datacenter.iers.org/data/254/eopc04_20u24.1962-now.txt",
+    series: "EOP 20u24 C04 IAU2000A dX dY 0hUTC",
     dataVersion: "test-60000-to-60001",
     publishedAt: "2026-11-21",
     records: [record(60000, 0, 0, 0, 0, 0), record(60001, 0, 0, 0, 0, 0)],
