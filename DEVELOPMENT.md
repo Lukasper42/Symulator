@@ -34,6 +34,28 @@ When test implementations are introduced, add focused tests under `tests/` or th
 - Keep public APIs intentionally small. Export only supported contracts through a module's `index.ts`.
 - Use type-only imports when importing contracts. Avoid runtime dependencies that exist only to satisfy a type.
 
+## Implementing deterministic kernel models
+
+Register models when constructing the runtime; the registry is immutable for the lifetime of that runtime. Give every model a stable branded ModelId and an explicit version string. Use dependsOn to declare required predecessor models. The kernel executes a deterministic topological order, breaking ties lexically by model ID. Missing dependencies and cycles are configuration errors.
+
+A model's advance function is synchronous and returns Result<SimulationState, DomainError>. It receives a frozen state, the explicit interval start/end, the elapsed SI duration, the scenario, and its optional JSON configuration. Return a new state that retains the input timestamp and preserves the scenario's vehicle identity and ordering. The kernel updates timestamps only after all models have completed the interval. Event handlers follow the same state-preservation rule.
+
+Model functions must be referentially transparent for the same input: no I/O, ambient clock, random values, mutable module state, or mutation of supplied objects. The type system and runtime snapshots cannot prove closure purity. Review model code and record its version. A model failure aborts the whole advance; never catch an expected model error and silently continue.
+
+Use plain objects, arrays, strings, booleans, null, and finite numbers for scenario configuration, state extensions, and event payloads. The runtime clones and freezes these structures and rejects class instances, cycles, accessors, sparse arrays, symbols, and non-finite numeric values.
+
+Events require a caller-supplied unique ID, a subscribed event type, and an explicit TimeInstant in the run epoch and interval. Ordering is elapsed time then event ID; handlers execute in model dependency order. An advance is segmented at each scheduled event boundary. Event handlers must be deterministic and preserve the current state timestamp.
+
+The kernel is not an ODE solver. Do not place physical integration, unit conversion, coordinate transforms, gravity, atmosphere, propulsion, or aerodynamic calculations in the orchestration runtime. Implement those in their owning domain modules with equations, frame/unit conventions, validity ranges, and independent reference tests.
+
+## Verification commands
+
+- npm run typecheck checks the strict TypeScript source contracts.
+- npm test compiles the package and runs the built-in Node test suite.
+- npm run verify runs typecheck followed by the production build and test suite.
+
+The GitHub Actions workflow runs npm ci and npm run verify for pushes to the development branches and pull requests targeting master.
+
 ## Adding a domain capability
 
 For a new model or subsystem:
