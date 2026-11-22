@@ -1,6 +1,6 @@
 import { err, ok } from "../foundation/index.js";
 import type { DomainError, Result, TimeInstant } from "../foundation/index.js";
-import { matrix3, multiplyMatrices3 } from "../mathematics/index.js";
+import { multiplyMatrices3 } from "../mathematics/index.js";
 import type { Matrix3 } from "../mathematics/index.js";
 import { toModifiedJulianDateUtc } from "../foundation/index.js";
 
@@ -94,7 +94,7 @@ export function createIersEopDataset(input: Omit<IersEopDataset, "source" | "con
   const records: IersEopRecord[] = [];
   let previousMjd = Number.NEGATIVE_INFINITY;
   for (const candidate of input.records) {
-    if (!finiteRecord(candidate) || candidate.mjdUtc <= previousMjd) {
+    if (typeof candidate !== "object" || candidate === null || !finiteRecord(candidate) || candidate.mjdUtc <= previousMjd) {
       return err(dataError("IERS EOP records must be finite, ordered strictly by MJD, and carry non-negative finite uncertainties."));
     }
     if (candidate.quality !== "observed" && candidate.quality !== "rapid" && candidate.quality !== "predicted") {
@@ -139,6 +139,7 @@ export function parseIersC04DailyText(
   for (const [lineIndex, rawLine] of text.split(/\r?\n/).entries()) {
     const line = rawLine.trim();
     if (line.length === 0 || line.startsWith("#")) continue;
+    if (!/^\d{4}\s+\d{1,2}\s+\d{1,2}\s+/.test(line)) continue;
     const columns = line.split(/\s+/).map(Number);
     if (columns.length < 18 || columns.some((value) => !Number.isFinite(value))) {
       return err(dataError("IERS C04 row " + (lineIndex + 1) + " does not match the documented numeric column layout."));

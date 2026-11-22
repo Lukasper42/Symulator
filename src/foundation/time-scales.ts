@@ -1,5 +1,6 @@
 import { err, ok } from "./result.js";
-import type { DomainError, Result } from "./index.js";
+import type { DomainError } from "./errors.js";
+import type { Result } from "./result.js";
 import {
   createEpoch,
   createTimeInstant,

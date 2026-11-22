@@ -5,12 +5,14 @@ import { createEpoch, createTimeInstant, identifier, si } from "../../dist/found
 import {
   composeRigidTransforms,
   createRigidTransform,
-  identityQuaternion,
   invertRigidTransform,
-  quaternionFromAxisAngle,
   transformVelocity,
+} from "../../dist/coordinate-systems/index.js";
+import {
+  identityQuaternion,
+  quaternionFromAxisAngle,
   vector3,
-} from "../../dist/index.js";
+} from "../../dist/mathematics/index.js";
 
 function value(result) {
   assert.equal(result.ok, true, result.ok ? undefined : result.error.message);
