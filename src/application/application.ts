@@ -5,6 +5,8 @@ import type {
   CreateSimulationRunRequest,
   SimulationRun,
 } from "../simulation-core/index.js";
+import type { TelemetryFrame } from "../telemetry/index.js";
+import type { VisualizationFrame } from "../visualization-3d/index.js";
 import type {
   ApplicationDependencies,
   ApplicationRunOutcome,
