@@ -601,7 +601,7 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
     }
 
     let currentState = currentRun.snapshot.state;
-    let currentElapsed = start.elapsed;
+    let currentElapsed: number = start.elapsed;
     let pendingEvents = [...stored.pendingEvents];
     const processedEventIds = [...currentRun.metadata.processedEventIds];
     const vehicleIds = currentState.vehicles.map((vehicle) => vehicle.vehicleId as string);
