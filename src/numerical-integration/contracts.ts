@@ -42,7 +42,7 @@ export interface IntegrationResult<State> {
   readonly acceptedSteps: number;
 }
 
-/** Contract for future fixed-step, adaptive, symplectic, or implicit integrators. */
+/** Generic state-algebra port for alternate fixed-step, adaptive, symplectic, or implicit integrators. The concrete Float64 Dormand–Prince 5(4) baseline is exported separately from the module barrel. */
 export interface NumericalIntegrator {
   integrate<State, Derivative>(
     problem: IntegrationProblem<State, Derivative>,

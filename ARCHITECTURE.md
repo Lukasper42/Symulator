@@ -146,11 +146,27 @@ Quaternion transforms assume right-handed orthonormal frames. Left-handed frames
 
 The Phase 2 test suite includes standard-constant WGS 84 references, matrix/quaternion algebraic reference cases, positive leap-second transitions and round trips, UTC/TAI/TT/TDB conversion checks, ENU basis checks, EOP dataset validation/parser/interpolation/validity tests, the J2000 Earth Rotation Angle reference, kinematic velocity equations, and transform inverse/composition cases. These verify software behavior and selected conventions; they do not certify geodetic products, ephemerides, flight dynamics, or physical vehicle models.
 
-## Constants and configuration
+## Numerical integration baseline (Phase 3 — implemented)
 
-Physical constants reside in a single immutable foundation module. Constants are data, not an implicit physics model. A future change to a constant set must be reviewed with a documented source and version decision; a scenario must record any model-specific override.
+The numerical-integration module now contains a concrete Float64-vector ODE solver in addition to the generic extension contracts. Its baseline is the explicit Dormand–Prince embedded Runge–Kutta 5(4) pair (Dormand & Prince, 1980; https://core.ac.uk/download/pdf/81989096.pdf). Each attempted step computes the fifth-order propagated state and fourth-order embedded estimate. The controller forms a weighted RMS norm of component errors using scale_i = atol_i + rtol × max(abs(y_i), abs(y_i,new)); every state component therefore has its own positive absolute tolerance and all components share a dimensionless relative tolerance.
 
-Configuration documents carry a schema-version identifier. Migrations belong at the configuration or persistence boundary; core contracts receive already validated domain configuration.
+The solver uses bounded safety-factor adaptation, retries rejected steps without advancing state/time, enforces minimum/maximum step sizes and accepted/rejected work budgets, and validates every derivative and stage for dimensional and finite-value consistency. It reuses the endpoint derivative on the next accepted step (FSAL). The derivative system has a stable caller-supplied ID and version and is required to be referentially transparent for identical inputs.
+
+### Events
+
+Events are continuous scalar functions of explicit TimeInstant and immutable state vectors. The API detects sign crossings with selectable positive, negative or either direction, chooses the earliest root, and uses lexical event-ID tie-breaking. Root location bisects the event bracket while re-integrating shortened Dormand–Prince substeps from the accepted step's start. Those substeps must independently satisfy the configured local error bound. This avoids treating a linear state interpolation as a verified event trajectory.
+
+The integrator stops at the first event and returns the event state/time plus a restart checkpoint. The terminal flag is domain metadata for the caller; no vehicle impact, staging, cutoff, contact, or other physical event handler is run by the numerical module. Sign-change detection does not detect tangential roots and cannot guarantee multiple crossings hidden within one large step. The user-selected maximum step must resolve the timescale of relevant events. A root exactly at the initial time is not emitted again after a restart from that event point.
+
+### Checkpoints and deterministic restart
+
+A checkpoint is an immutable value containing solver method/version, equation-system ID/version, a deterministic fingerprint of all step/tolerance settings, exact epoch/elapsed instant, state vector, proposed next step, and accepted/rejected/evaluation counters. A resume request with changed equation version, incompatible settings, different state dimension, or mismatched time epoch fails explicitly. This also supports an intentional discontinuity: create a new checkpoint with the event instant, an explicitly reset state and the same or intentionally bumped system version.
+
+No hidden derivative cache is persisted. After restart the first derivative is recomputed from the stored state/time, then FSAL is used within the resumed segment. Same-version equation implementations are a caller-owned provenance promise, not a cryptographic code hash.
+
+### Numerical scope and exclusions
+
+The baseline is intended for smooth, non-stiff initial-value problems. Stiffness detection, implicit and symplectic integration, dense output, sensitivity equations, parameter estimation, and domain-specific physical event handlers are not implemented. Binary64 precision and local embedded error estimates do not prove global error bounds for arbitrary equations. Vehicle/flight dynamics still require validated equations, physical units/frames, model-specific limits and independent reference trajectories.
 
 ## Error convention
 

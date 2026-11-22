@@ -74,19 +74,25 @@ Rigid coordinate velocity conversion requires both source-origin translational v
 
 The test suite verifies vector/matrix/quaternion operations, time-scale conversions and leap-second boundaries, WGS 84 references and geodetic/ENU round trips, IERS fixed-width parsing and interpolation, J2000 ERA, and kinematic frame transformations. These are software/reference-case tests, not flight certification or a proof of physical-model accuracy.
 
-## Adding a domain capability
+## Phase 3 numerical integration, events, and restart
 
-For a new model or subsystem:
+The concrete baseline is integrateDormandPrince54 from numerical-integration/index.ts. It advances a finite numeric state vector in SI elapsed seconds with the Dormand–Prince 5(4) embedded pair. Supply a unique, versioned derivative system; its evaluator must be deterministic and side-effect free for the same time/state. The returned derivative is dy/dt in each component's unit per second.
 
-1. Identify the owning module from the architecture table.
-2. Define SI input/output types and required reference frames or epochs.
-3. Add a narrow public contract and document its numerical and failure semantics.
-4. Verify the proposed imports obey the dependency rules.
-5. Add an implementation behind that contract only when its behavior, data source, and verification approach are understood.
-6. Add unit, property, regression, or reference-data tests appropriate to the model.
-7. Update the roadmap or architecture documentation if the capability changes a boundary.
+Set one positive absoluteTolerances[i] value per component. Do not apply one absolute tolerance to mixed-unit states unless it is appropriate for every component. relativeTolerance is dimensionless. Choose initialStep, minimumStep, and maximumStep from the problem's fastest timescale and required error budget. Accepted/rejected step limits are explicit safety bounds. The solver returns an error when it cannot satisfy the local error estimate without violating the minimum step or work budget.
 
-If a capability needs both a domain model and an external provider, put the domain port in the appropriate core/domain module and place the provider adapter in `application`, `persistence`, `telemetry`, or a future adapter module. Do not make the core depend directly on an SDK, browser API, renderer, database, or network client.
+The propagated state is fifth-order; the embedded fourth-order formula controls the local error. The solver uses a weighted RMS norm, bounded adaptive step factors, and FSAL endpoint-derivative reuse. It is an explicit non-stiff method. Do not apply it blindly to stiff systems, discontinuous equations or singular dynamics; use a separately verified method designed for those cases.
+
+### Event rules
+
+Events must be deterministic continuous scalar functions of (TimeInstant, state). Direction +1 means a negative-to-positive crossing; -1 means positive-to-negative; 0 accepts either. Tangencies with no sign change are not found. Multiple crossings within one accepted step may be missed, so select a maximum step that resolves the event timescale. Initial event roots are not re-emitted on restart. The integrator always stops at the earliest detected event; it reports the terminal flag but leaves event handling and state changes to the caller.
+
+Root location bisects the crossing interval and repeatedly integrates a shorter substep from the original accepted-step state. The root substep must satisfy the same local tolerance. Do not replace it with a straight-line state interpolation and claim the event state is equally accurate.
+
+### Checkpoint and resume rules
+
+Checkpoints bind the state to the integrator method/version, the derivative system's stable ID/version, and a fingerprint of all numerical settings. Resume only with the same equation identity/version and numerical settings. Change the equation version whenever its equations, parameters, constants, or input data change. For a discontinuity (for example a domain-level reset after an impact event), construct a new checkpoint with the event's exact time and the explicitly reset state. The first derivative is recomputed on resume; no hidden cache is required for replay.
+
+npm run verify must pass before changes are accepted. Numerical tests should include analytic reference solutions, at least one convergence comparison under tightened tolerances, an error-rejection case, event root/direction cases, checkpoint serialization/restart, and rejection of incompatible model versions.
 
 ## Physics and numerical implementation expectations
 

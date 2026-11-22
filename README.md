@@ -17,18 +17,19 @@ Included on the development branch:
 - versioned IERS EOP C04 20u24 fixed-width/whitespace data ingestion, validity/uncertainty retention and interpolation;
 - CIRS → ITRS Earth-orientation matrix using Earth Rotation Angle and polar motion;
 - rigid and moving-frame coordinate transforms, including angular transport and source-origin velocity;
+- adaptive Dormand–Prince 5(4) Float64 ODE integration with component tolerances, adaptive step rejection, event root detection and versioned restart checkpoints;
 - built-in Node.js tests and GitHub Actions typecheck/build/test verification.
 
 Not implemented or not claimed:
 
 - rocket, propulsion, aerodynamic, atmospheric, gravitational, orbital, six-degree-of-freedom or GNC models;
-- a numerical ODE integrator, guidance/control system, staging physics or flight dynamics;
+- stiff, implicit or symplectic integration; high-order dense output or automatic physical event handlers;
 - GCRS → CIRS IAU precession-nutation matrix Q (therefore no complete GCRS → ITRS transformation yet);
 - a bundled/live-updating IERS EOP dataset, TDB high-precision ephemeris model, or automatic IERS leap-second refresh;
 - named time-dependent ITRF realization/plate-motion conversion from the WGS 84 ensemble;
 - geodetic survey validation, flight qualification, persistence adapters, telemetry transports, UI or 3D rendering.
 
-Phase 1 and the selected Phase 2 foundation are implemented on the development branch; see ROADMAP.md for exact scope and exit evidence.
+Phase 1, the selected Phase 2 foundation, and the generic Phase 3 integrator are implemented on the development branch; see ROADMAP.md for precise scope and evidence.
 
 ## Quick start
 
@@ -99,11 +100,27 @@ translation_to_from and originVelocity are expressed in destination-frame coordi
 
 Missing rates are unknown, not zero; the velocity function rejects incomplete kinematic transforms. Composition requires a matching intermediate frame and exactly matching epoch/elapsed instant.
 
+## Numerical integration and event detection (Phase 3 — complete for the baseline scope)
+
+The public API is exported from the numerical-integration module:
+
+- integrateDormandPrince54 integrates a finite Float64 state vector from an explicit TimeInstant to an explicit end instant.
+- resumeDormandPrince54 continues from a version-compatible checkpoint.
+- createDormandPrince54Checkpoint creates a restart point, including after a caller-applied state reset.
+
+The baseline method is the explicit Dormand–Prince embedded Runge–Kutta 5(4) pair. The propagated state uses the fifth-order formula; the fourth-order result estimates local error. Error control is a weighted RMS norm with one positive absolute tolerance per state component and one dimensionless relative tolerance. The adaptive controller limits step growth/reduction and enforces caller-supplied initial, minimum, maximum, accepted-step and rejected-step bounds. Accepted steps reuse the endpoint derivative (FSAL); restart recomputes it instead of serializing hidden cache state. The method reference is Dormand & Prince (1980), A family of embedded Runge–Kutta formulae; see the original paper (https://core.ac.uk/download/pdf/81989096.pdf) and SciPy's RK45 implementation notes (https://github.com/scipy/scipy/blob/main/scipy/integrate/_ivp/rk.py).
+
+Each differential-equation system carries a caller-supplied stable ID and version. The checkpoint stores those values, the integrator method version, a fingerprint of all numerical settings, epoch/time, state, proposed next step, and deterministic work counters. Resume rejects a changed equation version or incompatible solver settings. Keep the same version only when the governing equation, parameters and data are unchanged.
+
+Event functions are continuous scalar functions of time and state. The detector supports negative-to-positive, positive-to-negative, or either sign crossing. It selects the earliest root and breaks equal-time ties by event ID. Root time is refined by bisection, evaluating shortened Dormand–Prince substeps rather than interpolating the state linearly. Every event stops the current call at the root and returns a checkpoint. The terminal flag is returned to the caller; the integrator does not decide domain-specific event handling. A caller may resume directly or create a new checkpoint with an explicitly reset state.
+
+Detection depends on endpoint sign changes. Tangencies, a root exactly at the initial point, or multiple crossings hidden inside one large step are not automatically resolved. Choose maximum step size according to the fastest relevant dynamics/event timescale. The solver rejects an event-root substep if it cannot meet the configured error tolerance.
+
+Scope: this is a generic non-stiff ODE integrator, not vehicle flight dynamics. Stiff/implicit/symplectic methods, dense output, automatic physical event handling, propulsion, aerodynamics, gravity and guidance/control models remain separate capabilities.
+
 ## Important limits
 
-The kernel's deterministic ordering and immutable publication do not prove that a model implementation is scientifically valid or pure. The model author remains responsible for obeying the deterministic contract; declared version strings are provenance supplied by that author, not cryptographic verification.
-
-Time is represented as elapsed SI seconds relative to a declared epoch/time standard using JavaScript binary64 numbers. Calendar labels are validated but never converted between time scales by the current foundation. Event boundaries and epoch equality use exact stored values; no implicit tolerance is inserted. This is orchestration infrastructure and a mathematical foundation, not a numerical integrator. No physical accuracy claim follows from its tests.
+The deterministic kernel and integrator require supplied model functions to be pure and deterministic; the type system cannot prove that a callback avoids I/O, wall-clock reads, ambient randomness or hidden mutable state. The integrator uses JavaScript binary64 arithmetic; accuracy depends on the differential equation's smoothness, state scaling, requested tolerances and step policy. No physical accuracy claim or flight certification follows from generic analytic convergence tests.
 
 ## Source map
 

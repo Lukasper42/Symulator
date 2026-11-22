@@ -23,7 +23,7 @@ Implemented in the current development branch:
 - run lookup/cancellation and deterministic run metadata (kernel version, end instant, model order/versions, advance count, and event IDs);
 - built-in Node test coverage and a GitHub Actions typecheck/build/test gate.
 
-Explicitly not included: physical models, numerical integration, persistence, content hashing, or proof that independently supplied model functions obey the deterministic/purity contract.
+Explicitly not included: physical models, persistence, content hashing, or proof that independently supplied model functions obey the deterministic/purity contract.
 
 Exit condition: satisfied for the current implementation by the successful GitHub Actions run (strict typecheck, production build, and 7 passing kernel tests). The runtime remains an in-memory, single-process kernel and does not claim crash recovery or scientific model correctness.
 ## Phase 2 — Mathematics, time, and coordinate foundations (complete; supported scope CI verified)
@@ -53,13 +53,46 @@ Phase 2 exit conditions are met for the documented supported scope when the curr
 
 This completion does not establish geodetic survey certification, flight-dynamics accuracy, ephemeris accuracy, physical-model validity, or operational safety. Those require their own reference datasets and acceptance criteria in later domain phases.
 
-## Phase 3 — Numerical integration and events
+## Phase 3 — Numerical integration and events (complete; supported scope CI verified)
 
-- implement one well-specified baseline integrator and step policy;
-- add error/tolerance handling, event detection, and restart semantics;
-- build convergence, regression, and deterministic-replay tests.
+Implemented on the current development branch:
 
-Exit condition: the integrator's supported state contracts, accuracy limits, and reference tests are documented.
+- a deterministic adaptive Dormand–Prince 5(4) explicit Runge–Kutta solver for finite Float64 state vectors, using the embedded fifth/fourth-order pair and fifth-order propagated state;
+- component-wise absolute tolerances and scalar relative tolerance combined as a weighted RMS error norm, with bounded safety-factor step control, initial/minimum/maximum step sizes, and accepted/rejected work limits;
+- deterministic retry of rejected steps, finite-value validation, SI-second step timing against an explicit TimeInstant, and FSAL reuse of the accepted endpoint derivative;
+- continuous scalar event functions with positive, negative, or either-direction sign-crossing filters; earliest-root selection with deterministic ID tie-breaking; bisection root location by re-integrating the shortened interval; and root substep tolerance verification;
+- explicit event-stop results and immutable checkpoints. The caller decides how to process a terminal event or apply a nonterminal state reset and then resume;
+- versioned restart checkpoints carrying method version, equation-system ID/version, settings fingerprint, epoch/time, state, next proposed step, and deterministic work counters;
+- deterministic full-run replay, checkpoint serialization/resume, changed-equation rejection, event direction/ordering, state-reset restart, analytic reference and convergence tests.
+
+### Numerical contract
+
+The concrete API is exported from the numerical-integration module:
+
+- integrateDormandPrince54(problem, settings) creates a checkpoint from the supplied initial state/time and integrates toward the explicit end instant.
+- resumeDormandPrince54({ checkpoint, endAt, system, events }, settings) continues from a compatible checkpoint.
+- createDormandPrince54Checkpoint(input, settings) creates an explicit restart point, including after a caller-applied state reset.
+- Float64DerivativeSystem provides a stable caller-owned ID and version, plus a pure derivative evaluator. Change the version whenever its equation, constants, data or parameters change.
+
+The state is a finite numeric vector. Each state component receives its own positive absolute tolerance in that component's units; the relative tolerance is dimensionless. The derivative returns component-units per SI second. Inputs, stage outputs, derivatives and error estimates must remain finite.
+
+The solver is the explicit, non-stiff Dormand–Prince 5(4) method. Its accepted solution uses the fifth-order formula; the embedded fourth-order formula estimates local error. The step controller uses the fifth-root exponent appropriate to the embedded error estimate and reuses the endpoint derivative on the following accepted step (FSAL). A restart intentionally recomputes that derivative; no hidden cache is required in the checkpoint.
+
+### Event and restart semantics
+
+Event functions are expected to be continuous and deterministic. Detection is based on endpoint sign changes; direction +1 means negative-to-positive, -1 positive-to-negative, and 0 either. Tangential roots without a sign change are not detected. The caller must choose maximumStep small enough that relevant event crossings are not skipped between endpoints.
+
+When an event is found, the integrator returns at the earliest located root and stops regardless of the event's terminal flag. The flag is returned for the caller's domain policy; the solver does not silently execute a physical state reset. A caller can resume the event checkpoint unchanged or create a new checkpoint with a reset state and the same equation identity/version. Resuming with a different equation ID/version, method version, state dimension, or settings fingerprint is rejected.
+
+Event root location uses repeated Dormand–Prince substeps from the accepted step's start state and bisection of the event function. It does not use an unverified straight-line state interpolation. Event root substeps must satisfy the configured local error tolerance; otherwise the operation fails rather than publishing an under-tolerance event state.
+
+### Scope limits
+
+This baseline is designed for smooth, non-stiff initial-value problems. It does not include stiffness detection, implicit or symplectic methods, high-order dense output, automatic event handlers, sensitivity equations, or parameter estimation. Sign-change event detection cannot guarantee detection of multiple crossings inside a step; set maximumStep and event functions for the physical timescales being modeled. The generic solver is not a rocket model, flight-dynamics model, or safety-certified propagation engine.
+
+### Verification and exit condition
+
+Phase 3 is complete for this documented solver scope when the current branch passes strict TypeScript checking, production compilation and the full Phase 1–3 Node suite. The tests include exponential analytic growth, harmonic-oscillator convergence, forced step rejection, event root/direction/ordering, compatible and incompatible checkpoint continuation, and explicit state-reset restart. The current CI evidence is recorded in the active pull request.
 
 ## Phase 4 — Vehicle and environment domain models
 
