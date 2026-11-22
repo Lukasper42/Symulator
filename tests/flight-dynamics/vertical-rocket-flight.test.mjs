@@ -100,6 +100,28 @@ test("vertical rocket derivative conserves dry plus payload mass and only consum
   assert.ok(run.integration.finalState[VERTICAL_ROCKET_STATE_INDEX.verticalVelocity] > 0);
 });
 
+
+test("vertical model returns a root-located ground-impact event when thrust is disabled", async () => {
+  const baseline = problem();
+  const p = problem({
+    endAt: Object.freeze({ epoch, elapsed: si.seconds(3) }),
+    configuration: {
+      ...baseline.configuration,
+      throttle: 0,
+      initialAltitude: si.meters(10),
+    },
+  });
+  const run = value(await simulateVerticalRocketFlight(p, settings()));
+  assert.equal(run.integration.status, "event");
+  assert.equal(run.integration.detectedEvent.id, "ground-impact");
+  assert.equal(run.integration.detectedEvent.terminal, true);
+  assert.ok(run.integration.finalAt.elapsed > 1);
+  assert.ok(run.integration.finalAt.elapsed < 2);
+  assert.ok(Math.abs(run.integration.finalState[VERTICAL_ROCKET_STATE_INDEX.altitude]) < 1e-7);
+  assert.ok(run.integration.finalState[VERTICAL_ROCKET_STATE_INDEX.verticalVelocity] < 0);
+  assert.ok(Math.abs(run.integration.finalState[VERTICAL_ROCKET_STATE_INDEX.propellantMass] - 0.2) < 1e-10);
+});
+
 test("vertical model rejects a gravity primary-body mismatch and invalid vehicle inputs", async () => {
   const p = problem();
   const bad = {
