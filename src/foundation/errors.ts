@@ -10,6 +10,15 @@ export const DOMAIN_ERROR_CODES = [
   "model.incompatible",
   "persistence.failed",
   "simulation.invalid-state",
+  "simulation.invalid-time",
+  "simulation.run-not-found",
+  "simulation.run-already-exists",
+  "simulation.run-not-advanceable",
+  "simulation.model-invalid",
+  "simulation.model-failed",
+  "simulation.dependency-cycle",
+  "simulation.event-invalid",
+  "simulation.event-unhandled",
   "validation.failed",
 ] as const;
 
