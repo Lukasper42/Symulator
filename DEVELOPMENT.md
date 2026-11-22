@@ -96,15 +96,16 @@ npm run verify must pass before changes are accepted. Numerical tests should inc
 
 ## Phase 4 component model conventions
 
-The current Phase 4 public APIs are exported by their owning module barrels:
+The current Phase 4 component APIs are exported by their owning module barrels. Coupled physical ODE composition belongs in `flight-dynamics`, not in the lower-level vehicle data contracts:
 
 - `sampleUSStandardAtmosphere1976` accepts geometric altitude in metres and returns a COESA 1976 sample. It is dry/static with zero wind and bounded to the geometric equivalent of 84.852 km geopotential altitude. Do not extrapolate or describe it as weather.
 - `createPointMassGravityModel` is configured with a stable ID/version, primary-body ID, gravitational parameter μ, and minimum radius. Its input position is relative to that body's centre and expressed in the requested frame.
 - `evaluateRocketEngine` uses a fixed-nozzle ideal thrust equation with explicit ambient pressure and throttle. Its exhaust velocity and exit pressure are fixed parameters; changing the configuration requires a version change.
 - `evaluateAerodynamicDrag` expects the vehicle's velocity relative to the air, already expressed in the requested frame. The function does not perform frame transforms or add Earth rotation/wind.
 - Rocket stage mass functions are pure immutable transitions. They account for dry/propellant/payload mass, cap consumption to remaining propellant, and allow separation only after the active stage is spent. They do not create or schedule engine/staging events.
+- `simulateVerticalRocketFlight` in `flight-dynamics` is the first coupled verification case. Its ODE state is `[altitude, radial velocity, propellant mass]`; it combines COESA pressure/density, point-mass gravity, fixed-nozzle thrust and aerodynamic drag using the Dormand–Prince solver. Fuel depletion and ground impact are terminal root-located events. Thrust is radial, the frame is non-rotating and wind is zero; it is a one-dimensional reference model only.
 
-Every model change should add an independent reference test and document the validity envelope. Do not couple these functions into a launch simulation until the common state definition, coordinate transforms, attitude, force summation, mass derivative and integration events are explicitly reviewed. In particular, do not treat independently passing component tests as validation of a combined flight trajectory.
+Every model change should add an independent reference test and document the validity envelope. Do not mistake the one-dimensional vertical model for a launch simulation. Before extending it to 3D/6-DOF, define and verify the common state, attitude/thrust-vector transformation, inertial and body-fixed frames, Earth-rotation-aware air-relative velocity, force/moment summation, mass/inertia evolution and physical event resets. Passing component and 1D tests does not validate a 3D flight trajectory.
 
 ## Physics and numerical implementation expectations
 
