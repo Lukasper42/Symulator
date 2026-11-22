@@ -142,9 +142,19 @@ function sampleAt(samples: readonly TrajectorySample[], t: number): TrajectorySa
   const a = samples[high]!;
   const b = samples[low]!;
   const f = (t - a.at.elapsed) / (b.at.elapsed - a.at.elapsed);
-  return { at: { epoch: a.at.epoch, elapsed: si.seconds(t) },
-    positionInertial: interpolate(a.positionInertial, b.positionInertial, f),
-    velocityInertial: interpolate(a.velocityInertial, b.velocityInertial, f) };
+  const position = interpolate(a.positionInertial, b.positionInertial, f);
+  const velocity = interpolate(a.velocityInertial, b.velocityInertial, f);
+  return {
+    at: { epoch: a.at.epoch, elapsed: si.seconds(t) },
+    positionInertial: {
+      x: si.meters(position.x), y: si.meters(position.y), z: si.meters(position.z),
+    },
+    velocityInertial: {
+      x: si.metersPerSecond(velocity.x),
+      y: si.metersPerSecond(velocity.y),
+      z: si.metersPerSecond(velocity.z),
+    },
+  };
 }
 
 /** Linear diagnostic interpolation; not a dense-output ODE interpolator. */
