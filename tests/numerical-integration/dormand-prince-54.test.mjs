@@ -39,8 +39,10 @@ function settings(overrides = {}) {
   };
 }
 
-function scalarSystem(fn) {
+function scalarSystem(fn, id = "scalar-ode", version = "1.0.0") {
   return Object.freeze({
+    id,
+    version,
     evaluate(at, state) {
       const derivative = fn(Number(at.elapsed), state[0]);
       return ok([derivative]);
@@ -74,6 +76,8 @@ test("Dormand–Prince 5(4) integrates exponential growth to an independent anal
 
 test("tightening component tolerances improves convergence for a harmonic oscillator", async () => {
   const system = {
+    id: "harmonic-oscillator",
+    version: "1.0.0",
     evaluate(_at, state) {
       return ok([state[1], -state[0]]);
     },
@@ -266,6 +270,8 @@ test("a caller may reset state at an event and explicitly create a restart check
   const reset = value(createDormandPrince54Checkpoint({
     at: stopped.finalAt,
     state: [0],
+    systemId: "scalar-ode",
+    systemVersion: "1.0.0",
     nextStepSeconds: stopped.checkpoint.nextStepSeconds,
     acceptedSteps: stopped.checkpoint.acceptedSteps,
     rejectedSteps: stopped.checkpoint.rejectedSteps,
@@ -298,7 +304,7 @@ test("invalid settings, malformed derivatives, and backwards intervals fail clos
     initialState: [1],
     startAt: instant(0),
     endAt: instant(1),
-    system: { evaluate: () => ok([1, 2]) },
+    system: { id: "malformed-derivative", version: "1", evaluate: () => ok([1, 2]) },
   }, settings());
   assert.equal(invalidDerivative.ok, false);
   assert.equal(invalidDerivative.error.code, "integration.failed");
@@ -312,15 +318,41 @@ test("invalid settings, malformed derivatives, and backwards intervals fail clos
   assert.equal(backwards.ok, false);
 });
 
+
+test("checkpoint refuses a differential-equation version change", async () => {
+  const originalSystem = scalarSystem((_time, y) => y, "vehicle-translational-model", "1.2.0");
+  const partial = value(await integrateDormandPrince54({
+    initialState: [1],
+    startAt: instant(0),
+    endAt: instant(0.2),
+    system: originalSystem,
+  }, settings()));
+  const changedSystem = scalarSystem((_time, y) => y * 1.01, "vehicle-translational-model", "1.2.1");
+  const result = await resumeDormandPrince54({
+    checkpoint: partial.checkpoint,
+    endAt: instant(1),
+    system: changedSystem,
+  }, settings());
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "integration.failed");
+});
+
 test("zero-duration restart returns the checkpoint without evaluating the derivative", async () => {
+  const zeroTimeSystem = {
+    id: "zero-time",
+    version: "1",
+    evaluate: () => { throw new Error("should not execute"); },
+  };
   const checkpoint = value(createDormandPrince54Checkpoint({
     at: instant(0.5),
     state: [4],
+    systemId: zeroTimeSystem.id,
+    systemVersion: zeroTimeSystem.version,
   }, settings()));
   const result = value(await resumeDormandPrince54({
     checkpoint,
     endAt: instant(0.5),
-    system: { evaluate: () => { throw new Error("should not execute"); } },
+    system: zeroTimeSystem,
   }, settings()));
   assert.equal(result.status, "completed");
   close(result.finalState[0], 4, 0);

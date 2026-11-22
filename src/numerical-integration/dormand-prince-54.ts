@@ -17,9 +17,14 @@ export const DORMAND_PRINCE_54_METHOD = "dormand-prince-5(4)" as const;
 const METHOD_VERSION = "dormand-prince-54-v1";
 
 export interface Float64DerivativeSystem {
+  /** Stable caller-supplied identity for checkpoint compatibility and provenance. */
+  readonly id: string;
+  /** Change this value whenever the equation or its governing data/parameters change. */
+  readonly version: string;
   /**
    * Return dy/dt in state-component-units per SI second.
-   * Implementations must be deterministic and must not mutate the supplied state.
+   * Implementations must be pure and deterministic: no I/O, wall-clock reads,
+   * ambient randomness, hidden mutable state, or mutation of the supplied state.
    */
   evaluate(
     at: TimeInstant,
@@ -70,6 +75,8 @@ export interface DormandPrince54Checkpoint {
   readonly method: typeof DORMAND_PRINCE_54_METHOD;
   readonly methodVersion: typeof METHOD_VERSION;
   readonly settingsFingerprint: string;
+  readonly systemId: string;
+  readonly systemVersion: string;
   readonly at: TimeInstant;
   readonly state: readonly number[];
   readonly nextStepSeconds: number;
@@ -559,6 +566,8 @@ export function createDormandPrince54Checkpoint(
   input: {
     readonly at: TimeInstant;
     readonly state: readonly number[];
+    readonly systemId: string;
+    readonly systemVersion: string;
     readonly nextStepSeconds?: number;
     readonly acceptedSteps?: number;
     readonly rejectedSteps?: number;
@@ -576,7 +585,9 @@ export function createDormandPrince54Checkpoint(
     !Array.isArray(input.state) ||
     input.at === null ||
     typeof input.at !== "object" ||
-    !isValidEpoch(input.at.epoch)
+    !isValidEpoch(input.at.epoch) ||
+    typeof input.systemId !== "string" || input.systemId.trim().length === 0 ||
+    typeof input.systemVersion !== "string" || input.systemVersion.trim().length === 0
   ) {
     return err(integrationError("Checkpoint requires an explicit valid epoch and a numeric state vector."));
   }
@@ -605,6 +616,8 @@ export function createDormandPrince54Checkpoint(
     method: DORMAND_PRINCE_54_METHOD,
     methodVersion: METHOD_VERSION,
     settingsFingerprint: fingerprint(settings.value),
+    systemId: input.systemId,
+    systemVersion: input.systemVersion,
     at: copyInstant(input.at),
     state: immutableState(input.state),
     nextStepSeconds: nextStep,
@@ -625,6 +638,8 @@ export async function integrateDormandPrince54(
   const checkpoint = createDormandPrince54Checkpoint({
     at: problem.startAt,
     state: problem.initialState,
+    systemId: problem.system.id,
+    systemVersion: problem.system.version,
     nextStepSeconds: settings.value.initialStep,
   }, requestedSettings);
   if (!checkpoint.ok) return checkpoint;
@@ -654,6 +669,9 @@ export async function resumeDormandPrince54(
     checkpoint.method !== DORMAND_PRINCE_54_METHOD ||
     checkpoint.methodVersion !== METHOD_VERSION ||
     checkpoint.settingsFingerprint !== fingerprint(settings) ||
+    checkpoint.systemId !== input.system?.id ||
+    checkpoint.systemVersion !== input.system?.version ||
+    typeof input.system?.evaluate !== "function" ||
     !isValidEpoch(checkpoint.at.epoch) ||
     !Number.isFinite(checkpoint.at.elapsed) ||
     checkpoint.at.elapsed < 0 ||
@@ -708,6 +726,8 @@ export async function resumeDormandPrince54(
     const resultCheckpoint = createDormandPrince54Checkpoint({
       at,
       state: immutableState(state),
+      systemId: input.system.id,
+      systemVersion: input.system.version,
       nextStepSeconds: nextStep,
       acceptedSteps: counters.acceptedSteps,
       rejectedSteps: counters.rejectedSteps,
@@ -814,6 +834,8 @@ export async function resumeDormandPrince54(
       const eventCheckpoint = createDormandPrince54Checkpoint({
         at: first.at,
         state: immutableState(first.state),
+        systemId: input.system.id,
+        systemVersion: input.system.version,
         nextStepSeconds: proposedNext,
         acceptedSteps: counters.acceptedSteps,
         rejectedSteps: counters.rejectedSteps,
@@ -843,6 +865,8 @@ export async function resumeDormandPrince54(
   const finalCheckpoint = createDormandPrince54Checkpoint({
     at,
     state: immutableState(state),
+    systemId: input.system.id,
+    systemVersion: input.system.version,
     nextStepSeconds: nextStep,
     acceptedSteps: counters.acceptedSteps,
     rejectedSteps: counters.rejectedSteps,
