@@ -22,7 +22,11 @@ export const US_STANDARD_ATMOSPHERE_1976 = Object.freeze({
   sourceSection: "Appendix A, Table A1 and equations A.1–A.5",
   earthReferenceRadius: si.meters(6_356_660),
   maximumGeopotentialAltitude: si.meters(84_852),
-  maximumGeometricAltitude: si.meters(86_000),
+  // Exact geometric altitude corresponding to 84.852 km geopotential altitude.
+  // The source describes this as approximately 86 km geometric.
+  maximumGeometricAltitude: si.meters(
+    (84_852 * 6_356_660) / (6_356_660 - 84_852),
+  ),
   seaLevelPressure: si.pascals(101_325),
   seaLevelTemperature: si.kelvin(288.15),
 });
@@ -53,6 +57,10 @@ const AIR_MOLAR_MASS = 28.9644;
 const SPECIFIC_GAS_CONSTANT = UNIVERSAL_GAS_CONSTANT / AIR_MOLAR_MASS;
 const HEAT_CAPACITY_RATIO = 1.4;
 const EARTH_RADIUS = Number(US_STANDARD_ATMOSPHERE_1976.earthReferenceRadius);
+const MAXIMUM_GEOPOTENTIAL_ALTITUDE = Number(US_STANDARD_ATMOSPHERE_1976.maximumGeopotentialAltitude);
+const MAXIMUM_GEOMETRIC_ALTITUDE =
+  (MAXIMUM_GEOPOTENTIAL_ALTITUDE * EARTH_RADIUS) /
+  (EARTH_RADIUS - MAXIMUM_GEOPOTENTIAL_ALTITUDE);
 
 const LAYERS: readonly AtmosphereLayer[] = Object.freeze([
   { lowerGeopotentialAltitude: 0, upperGeopotentialAltitude: 11_000, lapseRate: -0.0065, basePressure: 101_325, baseTemperature: 288.15 },
@@ -74,7 +82,8 @@ function atmosphereError(
 /**
  * Sample the U.S. Standard Atmosphere 1976 using geometric altitude in metres.
  * The geopotential conversion uses the model's declared 6,356.66 km radius.
- * Heights below the datum or above 86 km geometric are rejected, never clamped.
+ * Heights outside the exact geometric equivalent of 84.852 km geopotential
+ * altitude (approximately 86 km) are rejected, never extrapolated.
  */
 export function sampleUSStandardAtmosphere1976(
   geometricAltitude: Meters,
@@ -87,12 +96,18 @@ export function sampleUSStandardAtmosphere1976(
     return err(atmosphereError("atmosphere.altitude-out-of-range", "The COESA 1976 reference profile is not defined below its sea-level datum."));
   }
 
-  const geopotentialAltitude = (h * EARTH_RADIUS) / (h + EARTH_RADIUS);
-  if (
-    !Number.isFinite(geopotentialAltitude) ||
-    geopotentialAltitude > Number(US_STANDARD_ATMOSPHERE_1976.maximumGeopotentialAltitude)
-  ) {
+  if (h > MAXIMUM_GEOMETRIC_ALTITUDE) {
     return err(atmosphereError("atmosphere.altitude-out-of-range", "The COESA 1976 implementation is bounded to 84.852 km geopotential altitude (approximately 86 km geometric)."));
+  }
+  // The exact inverse-boundary value can round one ULP above 84,852 m after
+  // the forward conversion. The geometric bound above is authoritative, so
+  // clamp only this floating-point boundary representation, never altitude.
+  const geopotentialAltitude = Math.min(
+    (h * EARTH_RADIUS) / (h + EARTH_RADIUS),
+    MAXIMUM_GEOPOTENTIAL_ALTITUDE,
+  );
+  if (!Number.isFinite(geopotentialAltitude)) {
+    return err(atmosphereError("validation.failed", "Geopotential altitude conversion must remain finite."));
   }
 
   let layer = LAYERS[LAYERS.length - 1];

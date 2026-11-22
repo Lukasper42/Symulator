@@ -44,17 +44,20 @@ test("layer boundary values follow the seven-layer COESA geopotential table", ()
     ));
     close(sample.geopotentialAltitude, z, 1e-8);
     close(sample.temperature, temperature, 2e-8);
-    close(sample.pressure, pressure, 1e-8);
+    // COESA table pressures are published to 0.01 Pa; integration from
+    // rounded layer base values can differ by a few millipascal.
+    close(sample.pressure, pressure, 0.01);
     assert.ok(sample.density > 0);
     assert.ok(sample.speedOfSound > 0);
   }
 });
 
-test("top of the declared 86 km geometric envelope is supported; outside bounds fail", () => {
-  const top = value(sampleUSStandardAtmosphere1976(si.meters(86_000)));
+test("top of the exact geometric equivalent of 84.852 km is supported; outside bounds fail", () => {
+  const maximumGeometricAltitude = Number(US_STANDARD_ATMOSPHERE_1976.maximumGeometricAltitude);
+  const top = value(sampleUSStandardAtmosphere1976(si.meters(maximumGeometricAltitude)));
   close(top.geopotentialAltitude, 84_852, 1e-8);
   assert.ok(top.density > 0);
-  const above = sampleUSStandardAtmosphere1976(si.meters(86_001));
+  const above = sampleUSStandardAtmosphere1976(si.meters(maximumGeometricAltitude + 0.01));
   assert.equal(above.ok, false);
   assert.equal(above.error.code, "atmosphere.altitude-out-of-range");
   const below = sampleUSStandardAtmosphere1976(si.meters(-1));
