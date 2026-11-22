@@ -2,12 +2,11 @@ import { err, ok } from "../foundation/index.js";
 import type {
   Dimensionless,
   DomainError,
-  EulerAngles,
   Radians,
   Result,
 } from "../foundation/index.js";
 import { normalizeVector } from "./vector.js";
-import type { Matrix3, Quaternion, UnitQuaternion, Vector3 } from "./types.js";
+import type { EulerAngles, Matrix3, Quaternion, UnitQuaternion, Vector3 } from "./types.js";
 
 function invalidQuaternion(message: string): DomainError {
   return Object.freeze({
