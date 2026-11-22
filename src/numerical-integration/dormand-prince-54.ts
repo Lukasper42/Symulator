@@ -446,6 +446,7 @@ function isCrossing(direction: -1 | 0 | 1, start: number, end: number): boolean 
 }
 
 async function locateEventRoot(
+  system: Float64DerivativeSystem,
   event: IntegrationEvent,
   startAt: TimeInstant,
   startState: Float64Array,
@@ -470,7 +471,7 @@ async function locateEventRoot(
     if (high - low <= settings.eventTimeTolerance) break;
     const midpoint = low + (high - low) / 2;
     const midpointStep = await dormandPrinceStep(
-      { evaluate: (at, state) => systemEvaluateForRoot(at, state) },
+      system,
       startAt,
       startState,
       midpoint,
@@ -507,7 +508,7 @@ async function locateEventRoot(
   if (high !== low) {
     rootOffset = low + (high - low) / 2;
     const rootStep = await dormandPrinceStep(
-      { evaluate: (at, state) => systemEvaluateForRoot(at, state) },
+      system,
       startAt,
       startState,
       rootOffset,
@@ -537,19 +538,6 @@ async function locateEventRoot(
     iterations,
     offsetSeconds: rootOffset,
   });
-}
-
-// The root search closes over the same differential system as the accepted step.
-let rootSystem: Float64DerivativeSystem | undefined;
-
-function systemEvaluateForRoot(
-  at: TimeInstant,
-  state: readonly number[],
-): Result<readonly number[], DomainError> | Promise<Result<readonly number[], DomainError>> {
-  if (rootSystem === undefined) {
-    return err(integrationError("Internal event-root derivative system is unavailable."));
-  }
-  return rootSystem.evaluate(at, state);
 }
 
 export function createDormandPrince54Checkpoint(
@@ -742,17 +730,16 @@ export async function resumeDormandPrince54(
     }
 
     const eventRoots: RootOutcome[] = [];
-    rootSystem = input.system;
     for (const event of events.value) {
       const startValue = startValues.get(event.id)!;
       const endValueResult = eventValue(event, stepEndAt, trial.value.state, counters);
       if (!endValueResult.ok) {
-        rootSystem = undefined;
         return endValueResult;
       }
       const endValue = endValueResult.value;
       if (isCrossing(event.direction, startValue, endValue)) {
         const root = await locateEventRoot(
+          input.system,
           event,
           at,
           state,
@@ -766,14 +753,12 @@ export async function resumeDormandPrince54(
           counters,
         );
         if (!root.ok) {
-          rootSystem = undefined;
           return root;
         }
         eventRoots.push(root.value);
       }
       startValues.set(event.id, endValue);
     }
-    rootSystem = undefined;
 
     if (eventRoots.length > 0) {
       eventRoots.sort((left, right) =>
@@ -809,11 +794,6 @@ export async function resumeDormandPrince54(
 
     state = trial.value.state;
     at = stepEndAt;
-    for (const event of events.value) {
-      const endValue = eventValue(event, at, state, counters);
-      if (!endValue.ok) return endValue;
-      startValues.set(event.id, endValue.value);
-    }
     nextStep = Math.min(settings.maximumStep, Math.max(settings.minimumStep, h * stepFactor(trial.value.errorNorm, settings)));
   }
 
