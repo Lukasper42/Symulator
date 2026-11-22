@@ -19,6 +19,15 @@ export type {
 export { err, ok } from "./result.js";
 export type { Result } from "./result.js";
 export type { JsonObject, JsonPrimitive, JsonValue, VersionedDocument } from "./serializable.js";
+export {
+  addSeconds,
+  compareTimeInstants,
+  createEpoch,
+  createTimeInstant,
+  differenceSeconds,
+  isValidEpoch,
+  sameEpoch,
+} from "./time.js";
 export type { Epoch, TimeInstant, TimeStandard } from "./time.js";
 export { si } from "./units.js";
 export type {
