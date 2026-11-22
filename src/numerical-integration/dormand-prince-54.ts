@@ -469,6 +469,7 @@ async function locateEventRoot(
   let rootValue = startValue;
   let rootOffset = 0;
   let iterations = 0;
+  let iterationsPerformed = 0;
 
   for (; iterations < settings.maximumEventIterations; iterations += 1) {
     if (high - low <= settings.eventTimeTolerance) break;
@@ -484,6 +485,11 @@ async function locateEventRoot(
       startDerivative,
     );
     if (!midpointStep.ok) return midpointStep;
+    counters.maximumObservedErrorNorm = Math.max(counters.maximumObservedErrorNorm, midpointStep.value.errorNorm);
+    if (midpointStep.value.errorNorm > 1) {
+      return err(integrationError("Event-root substep exceeded the configured local error tolerance; reduce the maximum integration step."));
+    }
+    iterationsPerformed = iterations + 1;
     const midpointAt = addAt(startAt, midpoint);
     if (!midpointAt.ok) return midpointAt;
     const midpointValue = eventValue(event, midpointAt.value, midpointStep.value.state, counters);
@@ -521,6 +527,10 @@ async function locateEventRoot(
       startDerivative,
     );
     if (!rootStep.ok) return rootStep;
+    counters.maximumObservedErrorNorm = Math.max(counters.maximumObservedErrorNorm, rootStep.value.errorNorm);
+    if (rootStep.value.errorNorm > 1) {
+      return err(integrationError("Final event-root substep exceeded the configured local error tolerance; reduce the maximum integration step."));
+    }
     rootState = rootStep.value.state;
     const rootAt = addAt(startAt, rootOffset);
     if (!rootAt.ok) return rootAt;
@@ -530,7 +540,7 @@ async function locateEventRoot(
   }
   const at = addAt(startAt, rootOffset);
   if (!at.ok) return at;
-  counters.eventRootIterations += iterations;
+  counters.eventRootIterations += iterationsPerformed;
   const signDirection: -1 | 1 = startValue < 0 ? 1 : -1;
   return ok({
     event,
@@ -538,7 +548,7 @@ async function locateEventRoot(
     state: rootState,
     value: rootValue,
     direction: signDirection,
-    iterations,
+    iterations: iterationsPerformed,
     offsetSeconds: rootOffset,
   });
 }

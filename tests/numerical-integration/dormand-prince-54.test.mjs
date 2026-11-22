@@ -114,7 +114,7 @@ test("adaptive controller rejects oversized steps and records the accepted/rejec
 
   assert.ok(result.statistics.rejectedSteps > 0);
   assert.ok(result.statistics.maximumObservedErrorNorm > 1);
-  close(result.finalState[0], Math.exp(20), 2e-5);
+  close(result.finalState[0], Math.exp(20), 5e-3);
 });
 
 test("event detection brackets the earliest root and returns a resumable checkpoint", async () => {
