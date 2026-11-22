@@ -58,23 +58,21 @@ The GitHub Actions workflow runs npm ci and npm run verify for pushes to the dev
 
 ## Mathematical and frame operations
 
-Use the exported operations from the mathematics public API. Value types are readonly; constructors and operations return Result for invalid, non-finite, overflowed, zero-norm, or singular cases. Do not bypass a failed Result with a fabricated zero vector or identity matrix.
+Use the exported mathematics API. Value types are readonly; constructors and operations return Result for invalid, non-finite, overflowed, zero-norm or singular cases. Matrix storage is row-major; inversion requires an explicit relative determinant tolerance. Quaternion convention is Hamilton scalar-last, active right-handed rotation, with left ⊗ right applying right first. Euler construction is exactly Z-Y-X yaw-pitch-roll. Vector/matrix product dimensions must be derived before relabelling numeric results as SI quantities.
 
-The quaternion convention is fixed: Hamilton scalar-last (x, y, z, w), active right-handed rotation, and left ⊗ right applies right first. Use UnitQuaternion values from the validating factory functions. Euler angles are Z-Y-X yaw-pitch-roll only when the API explicitly says ZYX. Do not infer an Euler sequence from field names alone.
+## Phase 2 verification and data policy
 
-Matrices are row-major. Matrix inversion requires a caller-supplied relative determinant threshold in the open interval (0, 1); choose that threshold from the matrix's scale/conditioning and the downstream error budget. The library does not claim one tolerance suits every application.
+Run npm run verify to execute strict TypeScript checking, production compilation and the full built-in test suite.
 
-Vector dot/cross and matrix products create product dimensions. Their results use plain numeric components where the type system cannot express dimensional multiplication. Relabel them only after deriving the physical unit algebra. In particular, cross(position, position) has area dimensions, not length.
+Time conversion is exported from foundation. The leap-second table is tied to IERS Bulletin C 72 (2026-07-06) and must be refreshed from a new authoritative bulletin before its coverage boundary. UTC outside that validity interval fails closed. TAI/TT use the exact 32.184 s TT−TAI definition. The simplified geocentric TDB function is explicitly limited to 1980–2100 and 50 μs declared uncertainty; it is not the high-accuracy SOFA/ERFA implementation.
 
-The current time API validates UTC calendar labels ending in Z and TAI/TT/TDB labels without a zone suffix. It does not parse/convert leap seconds or convert between time scales. Compare instants only when their exact epoch strings and standards match. Do not replace these rules with Date.parse or local timezone assumptions.
+The coordinate API supports WGS 84 geodetic/ECEF/ENU conversions and CIRS→ITRS rotation from a caller-supplied versioned IERS EOP C04 dataset. Preserve the original data file, its version metadata and validity interval with each simulation scenario. The parser supports the official fixed-width C04 ASCII record format; test fixtures also cover whitespace-separated records. Interpolation is linear and does not add an independent interpolation-model error estimate.
 
-RigidTransform maps p_to = R(q_to_from) p_from + translation_to_from. Translation is expressed in the destination frame. Composition order is explicit and requires a matching intermediate frame and exact timestamp. Quaternion-only transforms assume right-handed orthonormal frames. RigidTransform currently lacks source-origin linear velocity, so do not use it for full moving-frame velocity conversion.
+The CIRS→ITRS matrix includes CIO-based Earth Rotation Angle and polar motion. It is not a complete GCRS→ITRS matrix: the celestial precession-nutation matrix Q is not implemented. Similarly, WGS 84 ensemble coordinates do not imply a particular time-dependent ITRF realization or plate-motion correction. Do not silently promote these boundaries into higher-precision products.
 
-## Phase 2 verification
+Rigid coordinate velocity conversion requires both source-origin translational velocity and source angular velocity relative to the destination, each expressed in destination coordinates. The equation is v_to = R v_from + v_origin + ω × (R r_from). Represent known stationary rates as explicit zero vectors; missing rates are unknown and rejected. Composition/inversion include the kinematic terms and require exact frame/time compatibility.
 
-The Node test suite contains independent algebraic reference checks for a 3 × 3 matrix inverse, a right-handed quarter-turn rotation, vector identities, transform inversion/composition, epoch calendar validation, exact instant comparison, and rejection paths. These tests verify the software operations. They do not validate geodetic/Earth-orientation transformations or a flight model.
-
-Before introducing a geodetic, inertial, body-fixed, or local-tangent production transform provider, select and version the reference system, axis realization, Earth-orientation data, epoch/time-scale handling, interpolation policy, validity interval, uncertainty, and independent reference cases. Never insert approximate EOP or leap-second data as constants without provenance.
+The test suite verifies vector/matrix/quaternion operations, time-scale conversions and leap-second boundaries, WGS 84 references and geodetic/ENU round trips, IERS fixed-width parsing and interpolation, J2000 ERA, and kinematic frame transformations. These are software/reference-case tests, not flight certification or a proof of physical-model accuracy.
 
 ## Adding a domain capability
 

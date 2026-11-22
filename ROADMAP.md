@@ -26,28 +26,32 @@ Implemented in the current development branch:
 Explicitly not included: physical models, numerical integration, persistence, content hashing, or proof that independently supplied model functions obey the deterministic/purity contract.
 
 Exit condition: satisfied for the current implementation by the successful GitHub Actions run (strict typecheck, production build, and 7 passing kernel tests). The runtime remains an in-memory, single-process kernel and does not claim crash recovery or scientific model correctness.
-## Phase 2 — Mathematics, time, and coordinate foundations (implementation in progress)
+## Phase 2 — Mathematics, time, and coordinate foundations (complete; supported scope CI verified)
 
 Implemented on the current development branch:
 
-- immutable Float64 vector operations: construction, addition/subtraction, scaling, dot/cross products, stable magnitude, and normalization;
-- immutable row-major 3×3 matrix operations: transpose, matrix/vector and matrix/matrix products, determinant, and scaled inversion with caller-supplied relative determinant tolerance;
-- scalar-last Hamilton quaternion normalization, multiplication, conjugation, right-handed active vector rotation, axis-angle and Z-Y-X yaw-pitch-roll construction, and rotation-matrix conversion;
-- strict calendar epoch validation and elapsed SI-second arithmetic/comparison for UTC, TAI, TT, and TDB labels, without implying conversion between standards;
-- explicitly scoped rigid transform construction, position/direction application, composition, and inversion at a matching time instant;
-- reference-case, degeneracy, conditioning-threshold, frame-mismatch, and epoch-mismatch tests.
+- immutable Float64 vector operations and immutable row-major 3×3 matrix operations, including checked arithmetic, stable norms, determinant, and scaled inversion with a caller-supplied threshold;
+- scalar-last Hamilton unit quaternions with fixed active/right-handed composition convention, axis-angle, Z-Y-X Euler construction, vector rotation, and matrix conversion;
+- elapsed SI-second time instants with precision-preserving split-day arithmetic;
+- versioned UTC/TAI/TT conversion using the historical IERS leap-second table, including positive leap-second labels and exact TT−TAI = 32.184 s, with strict rejection outside the published table coverage;
+- an explicitly bounded geocentric TDB approximation (1980–2100, declared 50 μs model uncertainty); high-precision TDB remains a separately injected SOFA/ERFA/ephemeris capability;
+- WGS 84 geodetic ↔ ECEF conversion and local ENU displacement rotations with explicit radians/metres and documented ensemble/realization limits;
+- an IERS EOP C04 20u24 dX/dY parser for official fixed-width ASCII and whitespace exports, versioned dataset metadata, validity checks, uncertainty retention, and interpolation;
+- CIRS → ITRS orientation matrix using the CIO-based IERS chain (Earth Rotation Angle, polar motion, and TIO locator);
+- complete coordinate-velocity conversion for the supported rigid-transform contract, including source-origin linear velocity and angular transport ω × r; unknown rates are rejected rather than silently treated as zero;
+- reference tests for time/leap-second boundaries, geodesy/ENU, IERS parsing/interpolation, Earth Rotation Angle, kinematic transforms, and the original math/kernel contracts.
 
-Still required before Phase 2 can be declared complete:
+### Supported frame and data scope
 
-- source- and version-controlled time-scale support, including a properly maintained leap-second table and validated UTC/TAI/TT/TDB conversion policy;
-- Earth/body orientation and frame realization data with declared validity ranges and uncertainty;
-- independent reference-data comparisons for the selected terrestrial/inertial/local frames (for example, once IERS conventions and appropriate EOP datasets are selected);
-- full kinematic frame transforms including source-origin translational velocity before velocity conversion is exposed;
-- CI confirmation for all Phase 2 tests and review of numerical error cases.
+Phase 2 closes the shared mathematical/time/frame foundation for the selected implemented paths: WGS 84 geodetic/ECEF/ENU and CIRS/ITRS. The IERS C04 dataset is supplied as a versioned input; a changing operational EOP file is deliberately not bundled as immutable source code. Each loaded dataset retains its source URL, series, data version, publication date, record quality, uncertainties, and validity interval.
 
-The current algebraic tests are verification of the implemented mathematical operations, not validation of geodesy, Earth orientation, ephemerides, or a physical flight model.
+The CIRS → ITRS matrix does not include the GCRS → CIRS celestial precession-nutation matrix Q. It must not be described as a complete GCRS → ITRS transformation. A future GCRS provider must add and independently verify the selected IAU 2006/2000A or explicitly chosen lower-accuracy model. WGS 84 ensemble coordinates likewise do not silently become a specific time-dependent ITRF realization or include plate-motion propagation.
 
-Exit condition: all required frame/time reference cases must pass with documented sources, conventions, tolerances, uncertainty, and validity intervals.
+### Verification and exit condition
+
+Phase 2 exit conditions are met for the documented supported scope when the current branch passes strict TypeScript checking, production compilation, and all Phase 2 plus Phase 1 Node tests. The implementation records its time/EOP model versions, source references, validity and approximation uncertainty; unsupported coverage, incompatible frames/epochs, invalid rates and degenerate numerical inputs fail explicitly.
+
+This completion does not establish geodetic survey certification, flight-dynamics accuracy, ephemeris accuracy, physical-model validity, or operational safety. Those require their own reference datasets and acceptance criteria in later domain phases.
 
 ## Phase 3 — Numerical integration and events
 

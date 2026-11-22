@@ -6,26 +6,29 @@ The repository does not yet contain a functioning rocket or flight simulator. Ph
 
 ## Current implementation
 
-Included:
+Included on the development branch:
 
 - strict TypeScript configuration and curated public module boundaries;
-- branded SI-unit domain types, physical constants, explicit epoch/time contracts, and typed errors;
-- a deterministic simulation runtime with run lifecycle, caller-supplied identifiers, immutable snapshots, and reproducibility metadata;
-- immutable Float64 vector, 3×3 matrix, and normalized Hamilton-quaternion operations;
-- explicit epoch validation and elapsed-SI-second arithmetic without implicit time-scale conversion;
-- rigid coordinate-transform construction, application, composition, and inversion at a matching declared instant;
-- model registration with dependency validation and deterministic topological execution order;
-- explicit simulation-event scheduling and ordered event dispatch at exact elapsed-time boundaries;
-- built-in Node.js test-runner tests and a GitHub Actions verification workflow.
+- branded SI-unit domain types, physical constants, typed errors and immutable result contracts;
+- deterministic in-memory simulation runtime with caller-supplied IDs, immutable snapshots, model dependency ordering, event scheduling and transactional failure handling;
+- immutable Float64 vector, row-major 3×3 matrix and scalar-last Hamilton quaternion operations;
+- precision-preserving elapsed-time arithmetic and versioned UTC/TAI/TT conversion with an IERS leap-second table; a bounded 50 μs geocentric TDB approximation is explicitly identified as such;
+- WGS 84 geodetic ↔ ECEF and local ENU coordinate conversions;
+- versioned IERS EOP C04 20u24 fixed-width/whitespace data ingestion, validity/uncertainty retention and interpolation;
+- CIRS → ITRS Earth-orientation matrix using Earth Rotation Angle and polar motion;
+- rigid and moving-frame coordinate transforms, including angular transport and source-origin velocity;
+- built-in Node.js tests and GitHub Actions typecheck/build/test verification.
 
-Not implemented:
+Not implemented or not claimed:
 
-- rocket, propulsion, aerodynamic, atmospheric, gravitational, or orbital calculations;
-- a numerical ODE solver or flight-dynamics implementation;
-- GNC, staging physics, telemetry transports, persistence adapters, UI, or 3D rendering;
-- UTC↔TAI↔TT↔TDB conversion, leap-second handling, Earth orientation, EOP/ephemeris interpolation, and terrestrial/inertial frame providers;
-- moving-frame velocity transformation (linear origin velocity is not yet represented);
-- scientific validation against NASA/JPL/IERS reference datasets.
+- rocket, propulsion, aerodynamic, atmospheric, gravitational, orbital, six-degree-of-freedom or GNC models;
+- a numerical ODE integrator, guidance/control system, staging physics or flight dynamics;
+- GCRS → CIRS IAU precession-nutation matrix Q (therefore no complete GCRS → ITRS transformation yet);
+- a bundled/live-updating IERS EOP dataset, TDB high-precision ephemeris model, or automatic IERS leap-second refresh;
+- named time-dependent ITRF realization/plate-motion conversion from the WGS 84 ensemble;
+- geodetic survey validation, flight qualification, persistence adapters, telemetry transports, UI or 3D rendering.
+
+Phase 1 and the selected Phase 2 foundation are implemented on the development branch; see ROADMAP.md for exact scope and exit evidence.
 
 ## Quick start
 
@@ -53,27 +56,48 @@ A runtime snapshot contains a monotonically increasing sequence. Run metadata re
 
 The kernel accepts plain finite data and freezes cloned scenario/state/event data. Expected failures are returned as Result values. A failed model call does not publish a partial state: the run remains at its previous snapshot.
 
-## Mathematical, time, and frame foundations (Phase 2)
+## Mathematical, time, and frame foundations (Phase 2 — complete for the supported scope)
 
-The mathematical API is exported from src/mathematics/index.ts.
+### Mathematics
 
-- Vector operations include construction, addition, subtraction, scalar scaling, dot/cross products, Euclidean magnitude, and normalization. Magnitude uses Math.hypot. Normalization rejects zero and accepts an explicit caller-selected minimum magnitude.
-- Matrix3 is immutable and row-major. The API includes transpose, matrix/vector and matrix/matrix products, determinant, and inversion. Matrix inversion requires an explicit relative determinant tolerance; it does not silently select an application tolerance.
-- Quaternion uses Hamilton multiplication and scalar-last (x, y, z, w) storage. Rotations are active and right-handed. Products apply the right operand first, then the left. UnitQuaternion is branded and must be obtained through a validating factory/normalizer. Axis-angle and Z-Y-X yaw-pitch-roll constructors are available.
+The API is exported from src/mathematics/index.ts:
 
-Vector/matrix product dimensions are not inferred by TypeScript. Dot products return the raw product-dimension scalar, cross products and matrix products return numeric components; callers must assign the correct domain unit at a domain boundary. Do not treat a position cross product as another position vector.
+- Vector operations: construction, addition/subtraction, scalar scaling, dot/cross products, Euclidean magnitude and normalization. Magnitude uses Math.hypot; zero and below-threshold normalization are rejected.
+- Immutable row-major Matrix3: transpose, matrix/vector and matrix/matrix products, determinant and scaled inversion with a caller-supplied relative determinant tolerance.
+- Hamilton quaternion: scalar-last (x, y, z, w), active right-handed rotations, left ⊗ right applies right first, axis-angle and explicit Z-Y-X yaw-pitch-roll constructors. Unit quaternions are branded and created by validating functions.
 
-Time helpers are exported from src/foundation/index.ts. Epoch labels use strict extended calendar timestamps: UTC requires a trailing Z; TAI, TT, and TDB omit a zone suffix. The module validates calendar dates and provides elapsed SI-second addition, comparison, and difference. Comparisons are allowed only for the exact same epoch label and time standard. Leap seconds and time-scale conversion are intentionally not implemented; no UTC/TAI/TT/TDB offset is guessed.
+Dot/cross and matrix products do not infer physical product dimensions. The caller must assign a correct domain unit at the boundary.
 
-Rigid transforms are exported from src/coordinate-systems/index.ts and follow:
+### Time
+
+The foundation validates UTC calendar labels ending in Z and TAI/TT/TDB labels without a zone suffix. The IERS Bulletin C 72 (2026-07-06) leap-second table supports conversions within its published coverage and correctly represents the positive leap-second label 2016-12-31T23:59:60Z. UTC conversion outside the versioned table range fails explicitly.
+
+UTC↔TAI↔TT conversion uses the published TAI−UTC offsets and exact TT−TAI = 32.184 s. TDB uses a simplified geocentric model with a declared 50 μs uncertainty, bounded to 1980–2100. Use a separately validated SOFA/ERFA or ephemeris provider for higher precision. Conversion returns a new target-scale epoch and keeps sub-second values in split-day form to avoid losing precision when adding small offsets to large absolute-second numbers.
+
+### Coordinates and Earth orientation
+
+The coordinate-systems API exports:
+- WGS 84 geodetic latitude/longitude/ellipsoidal height ↔ ECEF conversions;
+- ECEF displacement ↔ local east-north-up (ENU) conversions;
+- versioned IERS EOP C04 20u24 data loading from official fixed-width ASCII or whitespace exports, interpolation only within supplied validity bounds, and source sigma retention;
+- the CIRS → ITRS matrix based on IERS polar motion and Earth Rotation Angle;
+- rigid transforms and complete coordinate-velocity transforms when the source-origin and angular rates are explicitly known.
+
+The EOP dataset is an external versioned input, not a mutable latest file baked into the core. Preserve its source URL, data series/version, publication date, record quality and validity interval with each scenario. Linear interpolation uses the larger formal sigma from its two bracketing records; it does not claim a complete interpolation-error budget.
+
+Do not mistake CIRS → ITRS for GCRS → ITRS. The latter also requires the IAU precession-nutation/celestial-intermediate matrix Q, which is not currently implemented. WGS 84 ensemble coordinates are not silently converted to a named ITRF realization or epoch. Left-handed frames require explicit parity handling and are not accepted as quaternion-only transforms.
+
+### Rigid transform conventions
+
+The position mapping is:
 
     p_to = R(q_to_from) * p_from + translation_to_from
 
-The translation is the source origin expressed in destination-frame metres. The quaternion actively rotates source-frame components into destination-frame components. Composition requires a connected frame pair and the same exact time instant; inversion preserves the evaluation instant. The transform contract assumes right-handed orthonormal frames for quaternion rotations. A left-handed frame requires an explicit parity conversion, not a quaternion-only rotation.
+translation_to_from and originVelocity are expressed in destination-frame coordinates. If the source angular velocity relative to the destination is ω, coordinate velocity follows:
 
-These operations transform positions and free directions. RigidTransform does not carry the linear velocity of the moving origin, so it cannot yet provide a complete moving-frame velocity transformation. Angular velocity, when supplied, is the source frame's angular velocity relative to the destination frame, expressed in destination coordinates.
+    v_to = R * v_from + v_origin + ω × (R * r_from)
 
-The Phase 2 tests use independently calculated algebraic reference cases (including a 3×3 inverse and a right-handed 90-degree rotation), round trips, and invalid/degenerate inputs. These are verification tests for the implemented operations, not validation of Earth orientation, ephemerides, or a physical flight model.
+Missing rates are unknown, not zero; the velocity function rejects incomplete kinematic transforms. Composition requires a matching intermediate frame and exactly matching epoch/elapsed instant.
 
 ## Important limits
 

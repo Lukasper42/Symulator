@@ -118,22 +118,33 @@ Scenario, state, and event data must be plain finite data graphs. The runtime cl
 
 Time is elapsed SI seconds represented by JavaScript binary64 values relative to an explicit epoch/time standard. Event comparisons use the exact stored numeric values; no implicit tolerance is introduced. The deterministic contract is not proof that a model closure is pure or that its outputs are scientifically valid. Those properties require model-specific review and verification.
 
-## Mathematics and coordinate foundation (Phase 2)
+## Mathematics, time, and coordinate foundation (Phase 2 — complete for the supported frame scope)
 
-The mathematics module provides immutable Float64-backed value operations and has no UI, renderer, or provider dependency.
+The mathematics module provides immutable Float64-backed operations with checked inputs/results. Vectors are component triples; dot/cross and matrix products expose raw product dimensions that the caller must assign correctly. Matrices are immutable 3×3 row-major values; inversion is scaled by the largest absolute entry and requires an explicit caller-selected relative determinant threshold. Hamilton quaternions are scalar-last (x, y, z, w), active, right-handed, and compose right operand first. Euler construction is specifically Z-Y-X yaw-pitch-roll. These conventions are API contracts, not defaults for arbitrary imported data.
 
-- Vectors are Cartesian component triples. Add/subtract preserve a declared component unit; scalar scale uses a dimensionless factor. Dot and cross products expose raw numeric product dimensions and must be assigned an appropriate domain unit by the caller.
-- Matrices are 3 × 3, immutable, and row-major. General matrix inversion is scaled by the largest absolute entry and requires an explicit relative determinant threshold from the caller. There is no hidden universal singularity tolerance.
-- Quaternions use Hamilton products, scalar-last ordering (x, y, z, w), and active right-handed rotations. The product left ⊗ right applies right first, then left. UnitQuaternion is a branded type produced by validating constructors/normalization. Euler construction is explicitly Z-Y-X yaw-pitch-roll; no implicit sequence is assumed.
-- Float64 calculations use JavaScript number values. The implementation checks non-finite inputs/results and uses Math.hypot for vector/quaternion norms. It does not claim arbitrary-precision or guaranteed conditioning for every possible matrix.
+### Time standards
 
-The epoch layer validates a strict calendar representation but does not perform scale conversion. UTC labels require Z; TAI, TT, and TDB labels omit it. Leap-second labels are currently rejected. Arithmetic operates only on elapsed SI seconds from the supplied epoch. Comparisons require exact epoch-label and time-standard identity. This avoids silently treating UTC as TAI or assuming an unversioned leap-second table.
+The foundation validates Gregorian epoch labels, including UTC leap-second labels only when present in the published positive-leap-second table. UTC labels end in Z; TAI, TT, and TDB labels omit a zone suffix. The time-scale module converts UTC, TAI and TT with TAI as the internal physical scale and preserves sub-second precision by storing day and within-day seconds separately.
 
-Rigid transforms obey p_to = R(q_to_from) p_from + translation_to_from. Translation is the source origin represented in destination-frame metres; quaternion rotation maps source vector components actively into destination components. Composition and inversion preserve explicit frame IDs and require the same exact evaluation instant. Quaternion-only transforms require right-handed orthonormal frames; a left-handed basis needs an explicit parity conversion. The optional angular velocity is the source frame's angular velocity relative to the destination, expressed in destination coordinates.
+The leap-second source is IERS Bulletin C 72 (2026-07-06), which confirms TAI−UTC = 37 s from 2017-01-01 and no leap second at the end of December 2026. The built-in table's documented UTC coverage ends at 2027-01-01T00:00:00Z; conversion outside it fails until the table is refreshed from an authoritative bulletin. TDB uses the documented simplified geocentric SOFA series with a declared 50 μs uncertainty and 1980–2100 validity. It is not a substitute for a high-precision SOFA/ERFA or ephemeris implementation.
 
-RigidTransform does not include linear velocity of the source origin. Position and free-direction transformations are supported, but the full moving-frame velocity equation (including origin translational velocity and angular-rate terms) is deliberately not exposed until its required kinematic state is modeled.
+### Earth orientation and terrestrial frames
 
-The current tests compare operations against algebraically independent reference cases and round trips. They do not validate an Earth orientation provider, IERS conventions, UTC/TAI/TT/TDB conversions, or a celestial ephemeris. Those require versioned external data and their own error budgets/reference cases.
+The coordinate module implements WGS 84 geodetic latitude/longitude/ellipsoidal height ↔ ECEF and ECEF displacement ↔ local ENU. Angles are radians, lengths metres, longitude is east-positive, and local axes are ENU. The ellipsoid parameters are a = 6 378 137 m and 1/f = 298.257223563. The published WGS 84 ensemble is not silently treated as a named ITRF realization at a particular coordinate epoch; plate motion and realization transformations are outside this module.
+
+The Earth-orientation module accepts versioned IERS EOP 20u24 C04 0h UTC records in the official fixed-width ASCII layout or whitespace-separated export form. The dataset is caller-supplied rather than frozen into the repository. Each dataset retains its source URL, series, data version, publication date, sample epoch, validity limits, record quality and formal sigmas. Interpolation is linear within the provided interval only; returned formal sigmas use the maximum of the two bracketing record sigmas. That policy does not add a separate interpolation-model uncertainty, which applications with stricter error budgets must model separately.
+
+The exposed orientation matrix is specifically CIRS → ITRS: W · R3(ERA), where W is the IERS polar-motion matrix including the TIO locator. The EOP celestial-pole offsets dX/dY are retained in samples for a later celestial-intermediate-pole model; they are not a substitute for that model. No GCRS → CIRS precession-nutation matrix Q is currently implemented, so this API must not be labelled a complete GCRS → ITRS transform.
+
+### Rigid and kinematic transforms
+
+A transform maps source components to destination components using p_to = R(q_to_from) p_from + translation_to_from. Translation and optional source-origin velocity are expressed in destination coordinates. Optional angular velocity is the angular velocity of the source relative to the destination, also expressed in destination coordinates. Coordinate velocity is computed as v_to = R v_from + v_origin + ω × (R r). Both rates must be explicitly supplied for a moving-frame velocity conversion; zero must be represented by an actual zero vector. Inversion and connected transform composition propagate the kinematic rates and are tested by inverse/composition round trips.
+
+Quaternion transforms assume right-handed orthonormal frames. Left-handed frames require a parity conversion; they are not accepted by implication. All time-dependent transforms retain an exact evaluation instant, and composition rejects frame or epoch mismatch.
+
+### Verification boundary
+
+The Phase 2 test suite includes standard-constant WGS 84 references, matrix/quaternion algebraic reference cases, positive leap-second transitions and round trips, UTC/TAI/TT/TDB conversion checks, ENU basis checks, EOP dataset validation/parser/interpolation/validity tests, the J2000 Earth Rotation Angle reference, kinematic velocity equations, and transform inverse/composition cases. These verify software behavior and selected conventions; they do not certify geodetic products, ephemerides, flight dynamics, or physical vehicle models.
 
 ## Constants and configuration
 
