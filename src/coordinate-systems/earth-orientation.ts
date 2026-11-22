@@ -246,19 +246,19 @@ export function resolveIersEopAt(
 function rotationX(angle: number): Matrix3<number> {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
-  return matrix3(1, 0, 0, 0, c, s, 0, -s, c).value;
+  return Object.freeze({ m11: 1, m12: 0, m13: 0, m21: 0, m22: c, m23: s, m31: 0, m32: -s, m33: c });
 }
 
 function rotationY(angle: number): Matrix3<number> {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
-  return matrix3(c, 0, -s, 0, 1, 0, s, 0, c).value;
+  return Object.freeze({ m11: c, m12: 0, m13: -s, m21: 0, m22: 1, m23: 0, m31: s, m32: 0, m33: c });
 }
 
 function rotationZ(angle: number): Matrix3<number> {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
-  return matrix3(c, s, 0, -s, c, 0, 0, 0, 1).value;
+  return Object.freeze({ m11: c, m12: s, m13: 0, m21: -s, m22: c, m23: 0, m31: 0, m32: 0, m33: 1 });
 }
 
 /**
