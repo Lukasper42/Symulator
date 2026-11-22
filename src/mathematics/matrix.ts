@@ -193,17 +193,16 @@ export function invertMatrix3(
     }));
   }
 
-  const divisor = determinant * scale;
   const inverse = [
-    (e * i - f * h) / divisor,
-    (c * h - b * i) / divisor,
-    (b * f - c * e) / divisor,
-    (f * g - d * i) / divisor,
-    (a * i - c * g) / divisor,
-    (c * d - a * f) / divisor,
-    (d * h - e * g) / divisor,
-    (b * g - a * h) / divisor,
-    (a * e - b * d) / divisor,
+    ((e * i - f * h) / determinant) / scale,
+    ((c * h - b * i) / determinant) / scale,
+    ((b * f - c * e) / determinant) / scale,
+    ((f * g - d * i) / determinant) / scale,
+    ((a * i - c * g) / determinant) / scale,
+    ((c * d - a * f) / determinant) / scale,
+    ((d * h - e * g) / determinant) / scale,
+    ((b * g - a * h) / determinant) / scale,
+    ((a * e - b * d) / determinant) / scale,
   ];
   return makeMatrix<number>(inverse);
 }
