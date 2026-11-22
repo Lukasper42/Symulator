@@ -2,7 +2,7 @@
 
 Symulator is a modular foundation for a future civil-aerospace simulation platform. It is being developed as scientific engineering software: verified behavior and explicit limitations take priority over demonstrations or feature count.
 
-The repository does not yet contain a functioning rocket or flight simulator. Phase 1 now provides an executable, deterministic orchestration kernel for deliberately simple state-transforming test models. It does not implement propulsion, aerodynamics, atmospheric physics, orbital mechanics, six-degree-of-freedom dynamics, or numerical integration.
+The development branch now contains an executable deterministic simulation kernel, a numerical ODE integrator, and the first independently executable vehicle/environment physics models. These components are not yet assembled into a complete end-to-end rocket flight simulation: six-degree-of-freedom dynamics, guidance and control, attitude/thrust-vector coupling, physical staging events, and independently validated reference trajectories remain future work.
 
 ## Current implementation
 
@@ -18,18 +18,27 @@ Included on the development branch:
 - CIRS → ITRS Earth-orientation matrix using Earth Rotation Angle and polar motion;
 - rigid and moving-frame coordinate transforms, including angular transport and source-origin velocity;
 - adaptive Dormand–Prince 5(4) Float64 ODE integration with component tolerances, adaptive step rejection, event root detection and versioned restart checkpoints;
-- built-in Node.js tests and GitHub Actions typecheck/build/test verification.
+- COESA U.S. Standard Atmosphere 1976 seven-layer dry/static reference profile, bounded to 84.852 km geopotential altitude (approximately 86 km geometric);
+- versioned Newtonian point-mass gravity with explicit primary body, gravitational parameter, reference frame and minimum-radius guard;
+- fixed-nozzle ideal rocket-engine thrust including the exit-pressure/ambient-pressure area correction and throttle-dependent propellant flow;
+- quadratic aerodynamic drag with explicit relative-air velocity/reference frame, dynamic pressure and optional Mach number;
+- immutable serial-stage mass state, propellant consumption accounting, dry-mass jettison, and explicit spent-stage separation;
+- built-in Node.js reference/contract tests and GitHub Actions typecheck/build/test verification.
 
 Not implemented or not claimed:
 
-- rocket, propulsion, aerodynamic, atmospheric, gravitational, orbital, six-degree-of-freedom or GNC models;
+- a fully coupled rocket flight model, six-degree-of-freedom rigid-body dynamics, attitude propagation, thrust-vector direction, guidance/navigation/control, or automatic vehicle staging/cutoff/impact handlers;
+- weather assimilation, wind fields, humidity, atmospheric composition/chemistry, atmospheric propagation above the stated COESA envelope, or a time-varying planetary atmosphere;
+- non-spherical/harmonic, multi-body, third-body, rotating-frame or ephemeris-based gravity;
+- chamber/nozzle performance maps, variable geometry, combustion transients, thermal behavior, combustion stability, flow separation or validated engine maps;
+- lift, pitching/yawing/rolling moments, stability derivatives, control surfaces, Mach/Reynolds-dependent aerodynamic databases, heating or aeroelastic effects;
 - stiff, implicit or symplectic integration; high-order dense output or automatic physical event handlers;
 - GCRS → CIRS IAU precession-nutation matrix Q (therefore no complete GCRS → ITRS transformation yet);
 - a bundled/live-updating IERS EOP dataset, TDB high-precision ephemeris model, or automatic IERS leap-second refresh;
 - named time-dependent ITRF realization/plate-motion conversion from the WGS 84 ensemble;
 - geodetic survey validation, flight qualification, persistence adapters, telemetry transports, UI or 3D rendering.
 
-Phase 1, the selected Phase 2 foundation, and the generic Phase 3 integrator are implemented on the development branch; see ROADMAP.md for precise scope and evidence.
+Phases 1–3 are implemented for their documented supported scopes. Phase 4 is in progress: the first independently tested atmosphere, point-mass gravity, propulsion, drag and staged-mass components are present, but have not yet been coupled into an end-to-end flight model. See ROADMAP.md for precise scope and evidence.
 
 ## Quick start
 
@@ -38,7 +47,7 @@ Prerequisite: Node.js 22 or newer and npm.
     npm ci
     npm run verify
 
-npm run verify runs strict TypeScript checking, compiles the production package, and executes the deterministic-kernel tests. npm test builds the package and runs the tests independently.
+npm run verify runs strict TypeScript checking, compiles the production package, and executes the complete built-in Node.js suite, including physical-model reference cases. npm test builds the package and runs the tests independently.
 
 ## Deterministic kernel
 
@@ -116,7 +125,21 @@ Event functions are continuous scalar functions of time and state. The detector 
 
 Detection depends on endpoint sign changes. Tangencies, a root exactly at the initial point, or multiple crossings hidden inside one large step are not automatically resolved. Choose maximum step size according to the fastest relevant dynamics/event timescale. The solver rejects an event-root substep if it cannot meet the configured error tolerance.
 
-Scope: this is a generic non-stiff ODE integrator, not vehicle flight dynamics. Stiff/implicit/symplectic methods, dense output, automatic physical event handling, propulsion, aerodynamics, gravity and guidance/control models remain separate capabilities.
+Scope: this is a generic non-stiff ODE integrator, not vehicle flight dynamics. The Phase 4 component models are separate functions; force coupling, vehicle equations of motion, event-driven physical state changes, and guidance/control remain unimplemented. Stiff/implicit/symplectic methods and dense output are also outside the current solver.
+
+## First physical models (Phase 4 — in progress)
+
+The Phase 4 modules expose executable component models, each with explicit SI input/output quantities and a deliberately limited validity envelope:
+
+- `sampleUSStandardAtmosphere1976`: COESA 1976 seven-layer temperature/pressure model, geopotential altitude computed from geometric altitude and the declared 6,356.66 km reference radius. It returns density, speed of sound and zero wind for a dry/static reference atmosphere. The supported interval is 0–84.852 km geopotential altitude (approximately 86 km geometric); values outside it fail rather than extrapolate. The published pressure table is rounded, and no weather state is implied. Source: NASA/TM-2005-213659, Appendix A.
+- `createPointMassGravityModel`: Newtonian `a = -μ r / |r|³` acceleration for one explicitly named primary body, in the query's declared frame. It requires a positive μ and caller-selected minimum radius; it is not a higher-order Earth gravity field or a propagator.
+- `evaluateRocketEngine`: ideal fixed-nozzle `F = ṁ Ve + Ae(Pe − Pa)`, with throttle-scaled thrust and propellant flow. Exit velocity/pressure are fixed input parameters, so this is not an engine map or a transient combustion simulation.
+- `evaluateAerodynamicDrag`: `D = ½ ρ V² Cd A`, returned opposite the declared vehicle-relative-to-air velocity. It provides dynamic pressure and optional Mach number, but no lift, moments, flow database or heating.
+- `createRocketVehicleMassState`, `consumeActiveStagePropellant`, and `separateSpentRocketStage`: versioned, immutable serial-stage dry/propellant mass accounting. Separation is explicit and permitted only when the active stage's propellant is depleted; the model does not schedule engine cutoff or stage events itself.
+
+These functions are unit-tested against selected analytic and published reference values. Their separate tests do not prove an integrated launch trajectory. In particular, no common 3D flight-state derivative yet rotates thrust into an inertial frame, accounts for Earth rotation when computing air-relative velocity, sums all forces into translational/rotational equations, or drives staging/cutoff events through the integrator.
+
+The next Phase 4 work is to define and verify the coupled flight-state equations and frame transformations, then add thrust direction/attitude, continuous propellant depletion, event-driven cutoff/separation and independent trajectory comparisons. Until those exist, do not treat this repository as a working launch simulator or a tool for flight decisions.
 
 ## Important limits
 
@@ -129,10 +152,10 @@ The deterministic kernel and integrator require supplied model functions to be p
       mathematics/             Shared vector, matrix, and quaternion definitions
       coordinate-systems/      Reference-frame and transform contracts
       numerical-integration/   NumericalIntegrator and state-derivative contracts
-      vehicle-models/          Vehicle-definition and state contracts
-      atmospheric-models/      Atmospheric sampling contracts
-      physics-models/          Physical-model and force contribution contracts
-      orbital-mechanics/       Orbital-model contracts
+      vehicle-models/          Vehicle contracts and versioned rocket stage-mass state
+      atmospheric-models/      COESA 1976 reference atmosphere and sampling contracts
+      physics-models/          Ideal fixed-nozzle propulsion and aerodynamic drag
+      orbital-mechanics/       Point-mass gravity and orbital-state contracts
       simulation-core/         Runtime, model/event contracts, snapshots, lifecycle
       telemetry/               Immutable telemetry and analysis contracts
       visualization-3d/        Renderer-agnostic scene-data contracts
@@ -141,7 +164,11 @@ The deterministic kernel and integrator require supplied model functions to be p
       application/              Composition-root and use-case contracts
       testing/                  Test-support contracts and conventions
     tests/
-      simulation-core/          Deterministic runtime contract tests
+      atmospheric-models/       COESA 1976 reference atmosphere tests
+      orbital-mechanics/         Point-mass gravity reference tests
+      physics-models/             Propulsion and aerodynamic drag tests
+      vehicle-models/             Staged vehicle mass-accounting tests
+      simulation-core/            Deterministic runtime contract tests
     .github/workflows/          Typecheck, build, and test verification
 
 Each module exposes a curated public API through its index.ts. Production code should depend on those public APIs rather than sibling-module internals.

@@ -1,6 +1,6 @@
 # Roadmap
 
-This roadmap is a sequencing guide, not a claim that the listed capabilities already exist. The repository currently contains only the architectural foundation (Phase 0).
+This roadmap is a sequencing guide, not a claim that every listed capability already exists. Phases 1–3 are implemented for their documented supported scopes; Phase 4 has an initial, independently tested physical-model slice and remains in progress.
 
 ## Phase 0 — Foundation (complete)
 
@@ -94,14 +94,32 @@ This baseline is designed for smooth, non-stiff initial-value problems. It does 
 
 Phase 3 is complete for this documented solver scope when the current branch passes strict TypeScript checking, production compilation and the full Phase 1–3 Node suite. The tests include exponential analytic growth, harmonic-oscillator convergence, forced step rejection, event root/direction/ordering, compatible and incompatible checkpoint continuation, and explicit state-reset restart. The current CI evidence is recorded in the active pull request.
 
-## Phase 4 — Vehicle and environment domain models
+## Phase 4 — Vehicle and environment domain models (in progress; first component slice implemented)
 
-- implement versioned vehicle configuration, staging, and mass-property behavior;
-- implement atmospheric queries using documented data sources and bounds;
-- introduce individual gravity, propulsion, aerodynamics, and other physical models one at a time;
-- validate each model separately before coupling it to a full scenario.
+Implemented on the current development branch and covered by the Node test suite:
 
-Exit condition: each model declares its SI inputs/outputs, frames, limits, governing sources, and verification evidence.
+- COESA U.S. Standard Atmosphere 1976 seven-layer dry/static reference atmosphere from sea level to 84.852 km geopotential altitude (approximately 86 km geometric), with explicit out-of-range rejection and zero-wind assumption;
+- Newtonian point-mass gravity `a = -μ r / |r|³` for one configured primary body, explicit reference-frame propagation, model version, and caller-selected minimum-radius guard;
+- ideal fixed-nozzle rocket engine thrust `F = ṁ Ve + Ae(Pe − Pa)`, including ambient-pressure correction, throttle-scaled propellant flow, and invalid negative-thrust operating-point rejection;
+- quadratic aerodynamic drag `D = ½ ρ V² Cd A`, opposite explicitly supplied relative airflow, with dynamic pressure and optional Mach number;
+- immutable versioned serial-stage mass state, active-stage-only propellant accounting, dry-mass jettison, and explicit spent-stage separation.
+
+The implementation carries SI quantity types, explicit versions/frames/body identity where relevant, typed range/configuration errors, declared sources and scope limits. CI verifies typecheck, production build and reference/behavior tests.
+
+### Outstanding Phase 4 work
+
+- define a common flight state and coupled equations of motion; rotate thrust direction from vehicle/body coordinates into the propagation frame;
+- establish inertial/body-fixed/air-relative velocity transformations, including Earth's rotation and wind assumptions;
+- integrate gravity, thrust, drag and mass flow in a single deterministic derivative system with physically meaningful component tolerances;
+- connect propellant depletion, engine cutoff, stage separation and impact to root-located integration events and explicit state resets;
+- add attitude/angular-rate dynamics, inertia tensor evolution, aerodynamic moments/lift and documented engine/aerodynamic performance maps;
+- compare integrated trajectories against independently generated reference cases with declared error budgets and parameter provenance.
+
+### Scientific scope and exclusions
+
+This is a set of component models, not yet a complete rocket or flight simulator. No six-degree-of-freedom flight dynamics, thrust-vector/attitude coupling, GNC, wind/weather model, non-spherical or multi-body gravity, variable-nozzle/chamber maps, aerodynamic lift/moments/heating, automatic cutoff/staging, or end-to-end launch trajectory is implemented. COESA 1976 is a dry/static reference profile and is not a weather model. Its 84.852 km geopotential ceiling is strict.
+
+Phase 4 is complete only when the component models are coupled into explicit, frame-consistent equations of motion and staging/cutoff events, and representative integrated trajectories pass independent reference comparisons. Component unit tests alone are not the exit condition.
 
 ## Phase 5 — Trajectory, orbit, telemetry, and analysis
 

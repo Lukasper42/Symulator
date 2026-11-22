@@ -94,6 +94,18 @@ Checkpoints bind the state to the integrator method/version, the derivative syst
 
 npm run verify must pass before changes are accepted. Numerical tests should include analytic reference solutions, at least one convergence comparison under tightened tolerances, an error-rejection case, event root/direction cases, checkpoint serialization/restart, and rejection of incompatible model versions.
 
+## Phase 4 component model conventions
+
+The current Phase 4 public APIs are exported by their owning module barrels:
+
+- `sampleUSStandardAtmosphere1976` accepts geometric altitude in metres and returns a COESA 1976 sample. It is dry/static with zero wind and bounded to the geometric equivalent of 84.852 km geopotential altitude. Do not extrapolate or describe it as weather.
+- `createPointMassGravityModel` is configured with a stable ID/version, primary-body ID, gravitational parameter μ, and minimum radius. Its input position is relative to that body's centre and expressed in the requested frame.
+- `evaluateRocketEngine` uses a fixed-nozzle ideal thrust equation with explicit ambient pressure and throttle. Its exhaust velocity and exit pressure are fixed parameters; changing the configuration requires a version change.
+- `evaluateAerodynamicDrag` expects the vehicle's velocity relative to the air, already expressed in the requested frame. The function does not perform frame transforms or add Earth rotation/wind.
+- Rocket stage mass functions are pure immutable transitions. They account for dry/propellant/payload mass, cap consumption to remaining propellant, and allow separation only after the active stage is spent. They do not create or schedule engine/staging events.
+
+Every model change should add an independent reference test and document the validity envelope. Do not couple these functions into a launch simulation until the common state definition, coordinate transforms, attitude, force summation, mass derivative and integration events are explicitly reviewed. In particular, do not treat independently passing component tests as validation of a combined flight trajectory.
+
 ## Physics and numerical implementation expectations
 
 Before implementing any physical calculation, record:

@@ -6,7 +6,7 @@ This is a modular TypeScript foundation for a civil-aerospace simulator. It is o
 
 The scaffold separates domain contracts from outer adapters so that simulation work can proceed independently of a UI, renderer, storage provider, or telemetry transport.
 
-The system is intentionally **not** an implementation of rocket flight, propulsion, aerodynamics, atmosphere, orbital mechanics, numerical integration, or 3D rendering.
+The repository now contains implementations of the deterministic runtime, selected mathematics/time/frame operations, a generic non-stiff numerical integrator, and first independent Phase 4 physical components (COESA 1976 atmosphere, Newtonian point-mass gravity, ideal fixed-nozzle thrust, quadratic drag, and serial-stage mass accounting). It is **not yet** an end-to-end rocket flight simulator: coupled six-degree-of-freedom equations, attitude/thrust-vector transformations, Earth-rotation-aware air-relative velocity, event-driven cutoff/staging, GNC, and independently validated integrated trajectories are still absent.
 
 ## Layering
 
@@ -167,6 +167,22 @@ No hidden derivative cache is persisted. After restart the first derivative is r
 ### Numerical scope and exclusions
 
 The baseline is intended for smooth, non-stiff initial-value problems. Stiffness detection, implicit and symplectic integration, dense output, sensitivity equations, parameter estimation, and domain-specific physical event handlers are not implemented. Binary64 precision and local embedded error estimates do not prove global error bounds for arbitrary equations. Vehicle/flight dynamics still require validated equations, physical units/frames, model-specific limits and independent reference trajectories.
+
+## First physical component implementations (Phase 4 — in progress)
+
+Physical algorithms remain in their owning modules; the deterministic orchestration runtime does not calculate forces or integrate vehicle equations.
+
+| API | Governing model and contract | Explicit limits |
+| --- | --- | --- |
+| `sampleUSStandardAtmosphere1976` | COESA 1976 seven geopotential layers; geometric-to-geopotential altitude using the declared 6,356.66 km radius; temperature, hydrostatic pressure, ideal-gas density and speed of sound | Dry/static air, zero wind, 0–84.852 km geopotential; no weather or extrapolation |
+| `createPointMassGravityModel` | Newtonian `a = -μ r / |r|³`; named primary body, μ, version, query frame and minimum-radius guard are explicit | One point mass; no harmonics, oblateness, third bodies or rotating-frame effects |
+| `evaluateRocketEngine` | Ideal fixed-nozzle `F = ṁ Ve + Ae(Pe − Pa)`; ambient pressure and throttle are explicit inputs | Fixed exit velocity/pressure; no chamber/nozzle map, transient, flow separation or thermal model |
+| `evaluateAerodynamicDrag` | `D = ½ ρ V² Cd A`; force opposes the declared relative-air velocity | Drag only; no lift, moments, stability derivatives, heating or coefficient database |
+| serial-stage mass functions | Immutable configuration-version-bound mass state; active-stage propellant consumption and explicit dry-mass separation | No burn schedule, cutoff event, separation impulse or automatic event dispatch |
+
+The public boundaries use SI-branded quantities. Coordinate-sensitive models carry a declared frame or primary-body identity, and unsupported inputs return typed failures. The COESA reference profile uses the published 84.852 km geopotential top; the geometric equivalent is approximately 86 km.
+
+These modules are independently tested but are not yet wired into a combined rocket derivative. The integration boundary must explicitly define state layout, thrust attitude transformation, body/inertial/air-relative velocity conversions, gravity and atmosphere frames, mass depletion, event roots and state resets before an integrated trajectory can be claimed.
 
 ## Error convention
 
