@@ -1,6 +1,7 @@
 import {
   addSeconds,
   compareTimeInstants,
+  isValidEpoch,
   err,
   ok,
   si,
@@ -240,7 +241,9 @@ function fingerprint(settings: Required<DormandPrince54Settings>): string {
 }
 
 function validateEvents(events: readonly IntegrationEvent[] | undefined): Result<readonly IntegrationEvent[], DomainError> {
-  const copy = [...(events ?? [])].sort((left, right) => left.id.localeCompare(right.id));
+  const copy = [...(events ?? [])].sort((left, right) =>
+    left.id < right.id ? -1 : left.id > right.id ? 1 : 0,
+  );
   const ids = new Set<string>();
   for (const event of copy) {
     if (
@@ -555,6 +558,16 @@ export function createDormandPrince54Checkpoint(
 ): Result<DormandPrince54Checkpoint, DomainError> {
   const settings = normalizeSettings(requestedSettings);
   if (!settings.ok) return settings;
+  if (
+    input === null ||
+    typeof input !== "object" ||
+    !Array.isArray(input.state) ||
+    input.at === null ||
+    typeof input.at !== "object" ||
+    !isValidEpoch(input.at.epoch)
+  ) {
+    return err(integrationError("Checkpoint requires an explicit valid epoch and a numeric state vector."));
+  }
   const dimension = input.state.length;
   const nextStep = input.nextStepSeconds ?? settings.value.initialStep;
   const counters = [
@@ -565,7 +578,6 @@ export function createDormandPrince54Checkpoint(
     input.eventRootIterations ?? 0,
   ];
   if (
-    !Array.isArray(input.state) ||
     !isFiniteArray(input.state) ||
     dimension !== settings.value.absoluteTolerances.length ||
     !Number.isFinite(input.at.elapsed) ||
@@ -630,8 +642,18 @@ export async function resumeDormandPrince54(
     checkpoint.method !== DORMAND_PRINCE_54_METHOD ||
     checkpoint.methodVersion !== METHOD_VERSION ||
     checkpoint.settingsFingerprint !== fingerprint(settings) ||
+    !isValidEpoch(checkpoint.at.epoch) ||
+    !Number.isFinite(checkpoint.at.elapsed) ||
+    checkpoint.at.elapsed < 0 ||
     checkpoint.state.length !== settings.absoluteTolerances.length ||
     !isFiniteArray(checkpoint.state) ||
+    ![
+      checkpoint.acceptedSteps,
+      checkpoint.rejectedSteps,
+      checkpoint.derivativeEvaluations,
+      checkpoint.eventEvaluations,
+      checkpoint.eventRootIterations,
+    ].every(validCounters) ||
     !Number.isFinite(checkpoint.nextStepSeconds) ||
     checkpoint.nextStepSeconds < settings.minimumStep ||
     checkpoint.nextStepSeconds > settings.maximumStep
@@ -724,7 +746,11 @@ export async function resumeDormandPrince54(
 
     counters.acceptedSteps += 1;
     counters.lastAcceptedStepSeconds = h;
-    const stepEndAt = h === remaining ? copyInstant(input.endAt) : addAt(at, h).value;
+    const computedStepEndAt = h === remaining
+      ? ok(copyInstant(input.endAt))
+      : addAt(at, h);
+    if (!computedStepEndAt.ok) return computedStepEndAt;
+    const stepEndAt = computedStepEndAt.value;
     if (stepEndAt.elapsed <= at.elapsed) {
       return err(integrationError("Accepted step did not advance the Float64 simulation clock."));
     }
@@ -762,7 +788,8 @@ export async function resumeDormandPrince54(
 
     if (eventRoots.length > 0) {
       eventRoots.sort((left, right) =>
-        left.offsetSeconds - right.offsetSeconds || left.event.id.localeCompare(right.event.id),
+        left.offsetSeconds - right.offsetSeconds ||
+        (left.event.id < right.event.id ? -1 : left.event.id > right.event.id ? 1 : 0),
       );
       const first = eventRoots[0]!;
       const proposedNext = Math.min(
