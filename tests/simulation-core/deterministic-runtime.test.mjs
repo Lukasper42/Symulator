@@ -168,15 +168,27 @@ test("rejects dependency cycles and missing dependencies at model registration",
 });
 
 test("model failures are returned and an advance is transactional", async () => {
+  const firstId = identifier("first");
+  const failingId = identifier("failing");
   const runtime = makeRuntime([
     {
-      id: identifier("failure"),
+      id: failingId,
       role: "custom",
       version: "1",
+      dependsOn: [firstId],
       advance: () => err({
         name: "DomainError",
         code: "simulation.model-failed",
         message: "deterministic test failure",
+      }),
+    },
+    {
+      id: firstId,
+      role: "custom",
+      version: "1",
+      advance: ({ state }) => ok({
+        ...state,
+        extensions: { ...state.extensions, partialMutationMustNotCommit: true },
       }),
     },
   ]);
@@ -187,10 +199,14 @@ test("model failures are returned and an advance is transactional", async () => 
 
   const stored = await runtime.getRun(created.id);
   assert.equal(stored.ok, true);
-  assert.equal(stored.value.status, "created");
+  assert.equal(stored.value.status, "failed");
+  assert.deepEqual(stored.value.snapshot.state.extensions, {});
   assert.equal(stored.value.snapshot.state.at.elapsed, 0);
   assert.equal(stored.value.snapshot.sequence, 0);
   assert.equal(stored.value.metadata.advanceCount, 0);
+  const retry = await runtime.advance({ runId: created.id, duration: si.seconds(0.5) });
+  assert.equal(retry.ok, false);
+  assert.equal(retry.error.code, "simulation.run-not-advanceable");
 });
 
 test("does not clamp invalid durations and supports explicit cancellation", async () => {
