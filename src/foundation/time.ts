@@ -117,7 +117,7 @@ export function addSeconds(
   instant: TimeInstant,
   duration: Seconds,
 ): Result<TimeInstant, DomainError> {
-  if (!isValidEpoch(instant.epoch) || !Number.isFinite(instant.elapsed)) {
+  if (!isValidEpoch(instant.epoch) || !Number.isFinite(instant.elapsed) || instant.elapsed < 0) {
     return err(timeError("time.invalid-instant", "Cannot advance an invalid time instant."));
   }
   if (!Number.isFinite(duration)) {
