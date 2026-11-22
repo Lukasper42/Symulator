@@ -1,0 +1,24 @@
+/**
+ * Stable error categories exchanged across module boundaries. Implementations
+ * return these through Result instead of leaking adapter-specific exceptions.
+ */
+export const DOMAIN_ERROR_CODES = [
+  "configuration.invalid",
+  "coordinate.transform-unavailable",
+  "data.unavailable",
+  "integration.failed",
+  "model.incompatible",
+  "persistence.failed",
+  "simulation.invalid-state",
+  "validation.failed",
+] as const;
+
+export type DomainErrorCode = (typeof DOMAIN_ERROR_CODES)[number];
+
+export interface DomainError {
+  readonly name: "DomainError";
+  readonly code: DomainErrorCode;
+  readonly message: string;
+  readonly context?: Readonly<Record<string, unknown>>;
+  readonly cause?: unknown;
+}

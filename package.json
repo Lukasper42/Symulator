@@ -1,0 +1,85 @@
+{
+  "name": "rocket-simulator-foundation",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed architectural foundation for a next-generation civil aerospace simulator.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./application": {
+      "types": "./dist/application/index.d.ts",
+      "default": "./dist/application/index.js"
+    },
+    "./atmospheric-models": {
+      "types": "./dist/atmospheric-models/index.d.ts",
+      "default": "./dist/atmospheric-models/index.js"
+    },
+    "./configuration": {
+      "types": "./dist/configuration/index.d.ts",
+      "default": "./dist/configuration/index.js"
+    },
+    "./coordinate-systems": {
+      "types": "./dist/coordinate-systems/index.d.ts",
+      "default": "./dist/coordinate-systems/index.js"
+    },
+    "./foundation": {
+      "types": "./dist/foundation/index.d.ts",
+      "default": "./dist/foundation/index.js"
+    },
+    "./mathematics": {
+      "types": "./dist/mathematics/index.d.ts",
+      "default": "./dist/mathematics/index.js"
+    },
+    "./numerical-integration": {
+      "types": "./dist/numerical-integration/index.d.ts",
+      "default": "./dist/numerical-integration/index.js"
+    },
+    "./orbital-mechanics": {
+      "types": "./dist/orbital-mechanics/index.d.ts",
+      "default": "./dist/orbital-mechanics/index.js"
+    },
+    "./persistence": {
+      "types": "./dist/persistence/index.d.ts",
+      "default": "./dist/persistence/index.js"
+    },
+    "./physics-models": {
+      "types": "./dist/physics-models/index.d.ts",
+      "default": "./dist/physics-models/index.js"
+    },
+    "./simulation-core": {
+      "types": "./dist/simulation-core/index.d.ts",
+      "default": "./dist/simulation-core/index.js"
+    },
+    "./telemetry": {
+      "types": "./dist/telemetry/index.d.ts",
+      "default": "./dist/telemetry/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    },
+    "./vehicle-models": {
+      "types": "./dist/vehicle-models/index.d.ts",
+      "default": "./dist/vehicle-models/index.js"
+    },
+    "./visualization-3d": {
+      "types": "./dist/visualization-3d/index.d.ts",
+      "default": "./dist/visualization-3d/index.js"
+    }
+  },
+  "scripts": {
+    "clean": "node --input-type=module -e \"import { rm } from 'node:fs/promises'; await rm('dist', { recursive: true, force: true });\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "verify": "npm run typecheck && npm run build"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}
