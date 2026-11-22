@@ -7,3 +7,12 @@ export type {
   VerticalRocketFlightProblem,
   VerticalRocketFlightRun,
 } from "./vertical-rocket-flight.js";
+export {
+  SIX_DOF_ROCKET_STATE_INDEX,
+  simulateSixDofRocketFlight,
+} from "./six-dof-rocket-flight.js";
+export type {
+  SixDofRocketFlightConfiguration,
+  SixDofRocketFlightProblem,
+  SixDofRocketFlightRun,
+} from "./six-dof-rocket-flight.js";
