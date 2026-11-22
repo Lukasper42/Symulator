@@ -59,7 +59,7 @@ function problem(overrides = {}) {
         id: "fixed-nozzle-test-engine",
         version: "1.0.0",
         massFlowRate: si.kilogramsPerSecond(2),
-        exhaustVelocity: si.metersPerSecond(2500),
+        exhaustVelocity: si.metersPerSecond(4000),
         nozzleExitArea: si.squareMeters(0.01),
         nozzleExitPressure: si.pascals(101325),
       },
