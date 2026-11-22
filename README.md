@@ -11,6 +11,9 @@ Included:
 - strict TypeScript configuration and curated public module boundaries;
 - branded SI-unit domain types, physical constants, explicit epoch/time contracts, and typed errors;
 - a deterministic simulation runtime with run lifecycle, caller-supplied identifiers, immutable snapshots, and reproducibility metadata;
+- immutable Float64 vector, 3×3 matrix, and normalized Hamilton-quaternion operations;
+- explicit epoch validation and elapsed-SI-second arithmetic without implicit time-scale conversion;
+- rigid coordinate-transform construction, application, composition, and inversion at a matching declared instant;
 - model registration with dependency validation and deterministic topological execution order;
 - explicit simulation-event scheduling and ordered event dispatch at exact elapsed-time boundaries;
 - built-in Node.js test-runner tests and a GitHub Actions verification workflow.
@@ -20,7 +23,9 @@ Not implemented:
 - rocket, propulsion, aerodynamic, atmospheric, gravitational, or orbital calculations;
 - a numerical ODE solver or flight-dynamics implementation;
 - GNC, staging physics, telemetry transports, persistence adapters, UI, or 3D rendering;
-- scientific validation against NASA/JPL/IERS reference cases.
+- UTC↔TAI↔TT↔TDB conversion, leap-second handling, Earth orientation, EOP/ephemeris interpolation, and terrestrial/inertial frame providers;
+- moving-frame velocity transformation (linear origin velocity is not yet represented);
+- scientific validation against NASA/JPL/IERS reference datasets.
 
 ## Quick start
 
@@ -48,11 +53,33 @@ A runtime snapshot contains a monotonically increasing sequence. Run metadata re
 
 The kernel accepts plain finite data and freezes cloned scenario/state/event data. Expected failures are returned as Result values. A failed model call does not publish a partial state: the run remains at its previous snapshot.
 
+## Mathematical, time, and frame foundations (Phase 2)
+
+The mathematical API is exported from src/mathematics/index.ts.
+
+- Vector operations include construction, addition, subtraction, scalar scaling, dot/cross products, Euclidean magnitude, and normalization. Magnitude uses Math.hypot. Normalization rejects zero and accepts an explicit caller-selected minimum magnitude.
+- Matrix3 is immutable and row-major. The API includes transpose, matrix/vector and matrix/matrix products, determinant, and inversion. Matrix inversion requires an explicit relative determinant tolerance; it does not silently select an application tolerance.
+- Quaternion uses Hamilton multiplication and scalar-last (x, y, z, w) storage. Rotations are active and right-handed. Products apply the right operand first, then the left. UnitQuaternion is branded and must be obtained through a validating factory/normalizer. Axis-angle and Z-Y-X yaw-pitch-roll constructors are available.
+
+Vector/matrix product dimensions are not inferred by TypeScript. Dot products return the raw product-dimension scalar, cross products and matrix products return numeric components; callers must assign the correct domain unit at a domain boundary. Do not treat a position cross product as another position vector.
+
+Time helpers are exported from src/foundation/index.ts. Epoch labels use strict extended calendar timestamps: UTC requires a trailing Z; TAI, TT, and TDB omit a zone suffix. The module validates calendar dates and provides elapsed SI-second addition, comparison, and difference. Comparisons are allowed only for the exact same epoch label and time standard. Leap seconds and time-scale conversion are intentionally not implemented; no UTC/TAI/TT/TDB offset is guessed.
+
+Rigid transforms are exported from src/coordinate-systems/index.ts and follow:
+
+    p_to = R(q_to_from) * p_from + translation_to_from
+
+The translation is the source origin expressed in destination-frame metres. The quaternion actively rotates source-frame components into destination-frame components. Composition requires a connected frame pair and the same exact time instant; inversion preserves the evaluation instant. The transform contract assumes right-handed orthonormal frames for quaternion rotations. A left-handed frame requires an explicit parity conversion, not a quaternion-only rotation.
+
+These operations transform positions and free directions. RigidTransform does not carry the linear velocity of the moving origin, so it cannot yet provide a complete moving-frame velocity transformation. Angular velocity, when supplied, is the source frame's angular velocity relative to the destination frame, expressed in destination coordinates.
+
+The Phase 2 tests use independently calculated algebraic reference cases (including a 3×3 inverse and a right-handed 90-degree rotation), round trips, and invalid/degenerate inputs. These are verification tests for the implemented operations, not validation of Earth orientation, ephemerides, or a physical flight model.
+
 ## Important limits
 
 The kernel's deterministic ordering and immutable publication do not prove that a model implementation is scientifically valid or pure. The model author remains responsible for obeying the deterministic contract; declared version strings are provenance supplied by that author, not cryptographic verification.
 
-Time is represented as elapsed SI seconds relative to a declared epoch/time standard using JavaScript binary64 numbers. Event boundaries are compared using exact stored numeric values; the kernel does not add an implicit tolerance. This is orchestration infrastructure, not a numerical integrator. No physical accuracy claim follows from its tests.
+Time is represented as elapsed SI seconds relative to a declared epoch/time standard using JavaScript binary64 numbers. Calendar labels are validated but never converted between time scales by the current foundation. Event boundaries and epoch equality use exact stored values; no implicit tolerance is inserted. This is orchestration infrastructure and a mathematical foundation, not a numerical integrator. No physical accuracy claim follows from its tests.
 
 ## Source map
 
