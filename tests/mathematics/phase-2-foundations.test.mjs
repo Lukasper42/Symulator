@@ -331,3 +331,18 @@ test("rigid transform composition combines declared angular rates in the destina
   const inverse = value(invertRigidTransform(transformAB));
   close(inverse.angularVelocity.z, -1);
 });
+
+test("time instants defensively copy and freeze their epoch labels", () => {
+  const mutableEpoch = {
+    iso8601: "2026-03-01T00:00:00Z",
+    standard: "UTC",
+  };
+  const instant = value(createTimeInstant(mutableEpoch, 3));
+  mutableEpoch.iso8601 = "2030-01-01T00:00:00Z";
+
+  assert.equal(instant.epoch.iso8601, "2026-03-01T00:00:00Z");
+  assert.equal(Object.isFrozen(instant.epoch), true);
+  const advanced = value(addSeconds(instant, si.seconds(2)));
+  assert.equal(Object.isFrozen(advanced.epoch), true);
+  assert.equal(advanced.elapsed, 5);
+});
