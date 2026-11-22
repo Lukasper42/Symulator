@@ -4,3 +4,10 @@ export type {
   GravityQuery,
   OrbitalState,
 } from "./contracts.js";
+export {
+  createPointMassGravityModel,
+} from "./point-mass-gravity.js";
+export type {
+  PointMassGravityConfiguration,
+  PointMassGravityModel,
+} from "./point-mass-gravity.js";

@@ -28,6 +28,10 @@ export const DOMAIN_ERROR_CODES = [
   "coordinate.frame-mismatch",
   "coordinate.epoch-mismatch",
   "coordinate.transform-invalid",
+  "atmosphere.altitude-out-of-range",
+  "gravity.singular-position",
+  "propulsion.invalid-operating-point",
+  "vehicle.stage-not-separable",
   "validation.failed",
 ] as const;
 
