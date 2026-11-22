@@ -7,6 +7,7 @@ export * as atmosphericModels from "./atmospheric-models/index.js";
 export * as configuration from "./configuration/index.js";
 export * as coordinateSystems from "./coordinate-systems/index.js";
 export * as foundation from "./foundation/index.js";
+export * as flightDynamics from "./flight-dynamics/index.js";
 export * as mathematics from "./mathematics/index.js";
 export * as numericalIntegration from "./numerical-integration/index.js";
 export * as orbitalMechanics from "./orbital-mechanics/index.js";

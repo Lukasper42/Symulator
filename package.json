@@ -71,6 +71,10 @@
     "./visualization-3d": {
       "types": "./dist/visualization-3d/index.d.ts",
       "default": "./dist/visualization-3d/index.js"
+    },
+    "./flight-dynamics": {
+      "types": "./dist/flight-dynamics/index.d.ts",
+      "default": "./dist/flight-dynamics/index.js"
     }
   },
   "scripts": {

@@ -5,7 +5,7 @@ import { createPointMassGravityModel } from "../../dist/orbital-mechanics/index.
 import {
   simulateVerticalRocketFlight,
   VERTICAL_ROCKET_STATE_INDEX,
-} from "../../dist/vehicle-models/index.js";
+} from "../../dist/flight-dynamics/index.js";
 
 const epoch = Object.freeze({ iso8601: "2026-01-01T00:00:00Z", standard: "UTC" });
 const startAt = Object.freeze({ epoch, elapsed: si.seconds(0) });
