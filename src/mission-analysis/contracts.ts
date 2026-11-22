@@ -62,7 +62,7 @@ export interface ReplayManifest {
   readonly dataSources: readonly MissionDataSourceReference[];
   readonly kernelVersion: string;
   readonly modelExecutionOrder: readonly string[];
-  readonly modelVersions: readonly SimulationModelVersion[];
+  readonly modelVersions: readonly { readonly id: string; readonly version: string }[];
 }
 
 export interface ReplayEvidence {
