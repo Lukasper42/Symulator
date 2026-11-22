@@ -2,7 +2,7 @@
 
 Symulator is a modular foundation for a future civil-aerospace simulation platform. It is being developed as scientific engineering software: verified behavior and explicit limitations take priority over demonstrations or feature count.
 
-The development branch now contains an executable deterministic simulation kernel, a numerical ODE integrator, and the first independently executable vehicle/environment physics models. These components are not yet assembled into a complete end-to-end rocket flight simulation: six-degree-of-freedom dynamics, guidance and control, attitude/thrust-vector coupling, physical staging events, and independently validated reference trajectories remain future work.
+The development branch now contains an executable deterministic simulation kernel, a numerical ODE integrator, physical vehicle/environment models, and a coupled six-degree-of-freedom rigid-body rocket-flight baseline. Phase 4 is complete for the explicitly documented reference-model scope. The repository is still not a flight-qualified mission simulator: guidance/navigation/control, validated vehicle-specific engine/aerodynamic databases, variable-mass inertia, automated multi-stage mission sequencing, high-fidelity atmosphere/gravity, and independent real-vehicle flight validation remain future work.
 
 ## Current implementation
 
@@ -21,25 +21,27 @@ Included on the development branch:
 - COESA U.S. Standard Atmosphere 1976 seven-layer dry/static reference profile, bounded to 84.852 km geopotential altitude (approximately 86 km geometric);
 - versioned Newtonian point-mass gravity with explicit primary body, gravitational parameter, reference frame and minimum-radius guard;
 - fixed-nozzle ideal rocket-engine thrust including the exit-pressure/ambient-pressure area correction and throttle-dependent propellant flow;
-- quadratic aerodynamic drag with explicit relative-air velocity/reference frame, dynamic pressure and optional Mach number;
+- quadratic aerodynamic drag and signed coefficient lift, with forces expressed in the supplied frame and lift projected perpendicular to relative airflow;
 - immutable serial-stage mass state, propellant consumption accounting, dry-mass jettison, and explicit spent-stage separation;
-- an initial one-dimensional radial rocket-ascent simulation coupling atmosphere, point-mass gravity, ideal thrust, drag, variable mass, and root-located fuel-depletion/ground-impact stop events through Dormand–Prince 5(4);
+- one-dimensional radial and coupled six-degree-of-freedom rocket-flight models using Dormand–Prince 5(4), including 3D translation, body-to-inertial quaternion attitude, body angular rates, Euler rigid-body moments, Earth-spin air-relative velocity, thrust-vector rotation, lift/drag and root-located propellant-depletion/ground-impact stop events;
+- an ideal momentum-conserving stage-separation impulse calculation that maps a requested body-frame relative separation velocity into inertial velocity increments for both bodies;
 - built-in Node.js reference/contract tests and GitHub Actions typecheck/build/test verification.
 
 Not implemented or not claimed:
 
-- 3D or six-degree-of-freedom rigid-body flight dynamics, attitude propagation, thrust-vector direction, guidance/navigation/control, and physical stage-separation/cutoff control. Only the limited 1D radial verification model has ground-impact and propellant-depletion stop events;
+- guidance, navigation, autopilots, closed-loop control, active thrust-vector control, engine gimbal dynamics, and automatic multi-stage mission sequencing. The 6-DOF model exposes terminal depletion/impact events; stage mass changes and the tested separation impulse are explicit caller-applied transitions;
+- vehicle-specific variable-mass inertia evolution, propellant slosh, flexible-body modes, engine gyroscopic/exhaust angular-momentum effects, stage-separation contact mechanics, plume interaction, or detailed structural loads;
 - weather assimilation, wind fields, humidity, atmospheric composition/chemistry, atmospheric propagation above the stated COESA envelope, or a time-varying planetary atmosphere;
 - non-spherical/harmonic, multi-body, third-body, rotating-frame or ephemeris-based gravity;
 - chamber/nozzle performance maps, variable geometry, combustion transients, thermal behavior, combustion stability, flow separation or validated engine maps;
-- lift, pitching/yawing/rolling moments, stability derivatives, control surfaces, Mach/Reynolds-dependent aerodynamic databases, heating or aeroelastic effects;
+- vehicle-specific Mach/Reynolds-dependent aerodynamic databases, stability derivatives, control-surface models, heat transfer, ablation, plume interaction or aeroelastic effects. The present lift/drag coefficients are fixed scenario inputs;
 - stiff, implicit or symplectic integration; high-order dense output or automatic physical event handlers;
 - GCRS → CIRS IAU precession-nutation matrix Q (therefore no complete GCRS → ITRS transformation yet);
 - a bundled/live-updating IERS EOP dataset, TDB high-precision ephemeris model, or automatic IERS leap-second refresh;
 - named time-dependent ITRF realization/plate-motion conversion from the WGS 84 ensemble;
 - geodetic survey validation, flight qualification, persistence adapters, telemetry transports, UI or 3D rendering.
 
-Phases 1–3 are implemented for their documented supported scopes. Phase 4 is in progress: the first independently tested atmosphere, point-mass gravity, propulsion, drag and staged-mass components are present, but have not yet been coupled into an end-to-end flight model. See ROADMAP.md for precise scope and evidence.
+Phases 1–4 are implemented and CI-verified for their documented supported scopes. Phase 4 includes a 6-DOF reference flight model, analytical point-mass orbit comparison, rigid-body attitude reference cases, and momentum-conserving stage-separation kinematics. See ROADMAP.md for the exact completed scope and limitations.
 
 ## Quick start
 
@@ -152,13 +154,13 @@ The deterministic kernel and integrator require supplied model functions to be p
 
     src/
       foundation/              SI units, constants, identifiers, result/error conventions
-      flight-dynamics/         Coupled radial rocket ascent ODE and physical stop events
+      flight-dynamics/         Coupled 1D/6-DOF flight dynamics and stage-separation kinematics
       mathematics/             Shared vector, matrix, and quaternion definitions
       coordinate-systems/      Reference-frame and transform contracts
       numerical-integration/   NumericalIntegrator and state-derivative contracts
       vehicle-models/          Vehicle contracts and versioned rocket stage-mass state
       atmospheric-models/      COESA 1976 reference atmosphere and sampling contracts
-      physics-models/          Ideal fixed-nozzle propulsion and aerodynamic drag
+      physics-models/          Ideal fixed-nozzle propulsion, aerodynamic drag and lift
       orbital-mechanics/       Point-mass gravity and orbital-state contracts
       simulation-core/         Runtime, model/event contracts, snapshots, lifecycle
       telemetry/               Immutable telemetry and analysis contracts
@@ -170,9 +172,9 @@ The deterministic kernel and integrator require supplied model functions to be p
     tests/
       atmospheric-models/       COESA 1976 reference atmosphere tests
       orbital-mechanics/         Point-mass gravity reference tests
-      physics-models/             Propulsion and aerodynamic drag tests
+      physics-models/             Propulsion, aerodynamic drag and lift tests
       vehicle-models/             Staged vehicle mass-accounting tests
-      flight-dynamics/             Coupled vertical rocket ascent tests
+      flight-dynamics/             1D/6-DOF flight, orbit, staging and event tests
       simulation-core/            Deterministic runtime contract tests
     .github/workflows/          Typecheck, build, and test verification
 

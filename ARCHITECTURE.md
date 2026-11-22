@@ -6,7 +6,7 @@ This is a modular TypeScript foundation for a civil-aerospace simulator. It is o
 
 The scaffold separates domain contracts from outer adapters so that simulation work can proceed independently of a UI, renderer, storage provider, or telemetry transport.
 
-The repository now contains the deterministic runtime, selected mathematics/time/frame operations, a generic non-stiff numerical integrator, and initial Phase 4 physical components (COESA 1976 atmosphere, Newtonian point-mass gravity, ideal fixed-nozzle thrust, quadratic drag, and serial-stage mass accounting). A separate `flight-dynamics` composition module couples these components into a limited one-dimensional radial ascent ODE with root-located propellant-depletion and ground-impact stop events. It is **not yet** a 3D or six-degree-of-freedom rocket flight simulator: attitude/thrust-vector transformation, Earth-rotation-aware air-relative velocity, rotational dynamics, GNC, physical stage separation, and independently validated 3D trajectories are still absent.
+The repository contains the deterministic runtime, selected mathematics/time/frame operations, a generic non-stiff numerical integrator, and a bounded Phase 4 physical-model baseline: COESA 1976 atmosphere, Newtonian point-mass gravity, ideal fixed-nozzle thrust, quadratic drag, coefficient lift, serial-stage mass accounting, 1D radial flight and a coupled six-degree-of-freedom rigid-body flight model. The 6-DOF state includes inertial position/velocity, body-to-inertial attitude, body angular velocity and propellant mass. It couples thrust-vector rotation, point-mass gravity, rotating-atmosphere air-relative velocity, drag/lift and body moments. The model is a reusable reference baseline, not a vehicle-specific certified launch simulator; its fixed inertia, fixed coefficients and simplified environment are documented below.
 
 ## Layering
 
@@ -57,9 +57,15 @@ The diagram expresses allowed dependency direction, not runtime behavior. It doe
 
 The `flight-dynamics` module is an upper-level composition of lower-level, independently testable physical models and the numerical integrator. It is intentionally separate from `vehicle-models`, which owns vehicle definitions and mass state, and from `simulation-core`, which owns deterministic orchestration rather than physical equations.
 
-The first exported scenario function, `simulateVerticalRocketFlight`, integrates the state `[altitude, radial velocity, remaining propellant mass]`. At each ODE stage it samples the bounded COESA atmosphere, evaluates point-mass gravity, computes fixed-nozzle engine thrust and quadratic drag, then forms radial acceleration and propellant mass rate. It stops at the earliest detected propellant-depletion or ground-impact event.
+Two solver entry points are provided:
+- `simulateVerticalRocketFlight` integrates `[altitude, radial velocity, propellant mass]` for a deliberately simple radial reference case.
+- `simulateSixDofRocketFlight` integrates a 14-component rigid-body state: 3D inertial position and velocity, scalar-last body-to-inertial Hamilton quaternion, body angular velocity, and propellant mass. Translational force and rotational moment equations are evaluated together at each ODE stage.
 
-The model assumes outward radial thrust, zero wind, a non-rotating radial frame and one-dimensional motion. Ground-root bracketing uses sea-level environment/radius only for numerical trial states slightly below the datum; the published solution stops at the root. The atmosphere's upper validity limit remains a hard failure. This module is a coupling/verification bridge, not 3D/6-DOF flight dynamics.
+The six-DOF model rotates the supplied body thrust axis into the inertial frame, adds point-mass gravity and coefficient drag/lift, derives inertial atmosphere velocity from the configured body spin vector crossed with position (plus optional uniform wind), and converts off-axis engine/aerodynamic forces into body-frame moments. Rotational acceleration uses `I ω̇ = M − ω × (I ω)`. A supplied control moment is a configuration input, not an autopilot.
+
+Both solvers return terminal root events for propellant depletion and ground impact. The caller decides how to shut down an engine, update a staged-mass configuration, apply a separation impulse and restart. `computeStageSeparationImpulse` distributes a requested relative stage-separation velocity between the retained vehicle and discarded stage according to their masses, preserving centre-of-mass momentum in the ideal two-body impulse model.
+
+Supported assumptions include a fixed body inertia tensor during each burn, one Newtonian point-mass primary, fixed engine exit parameters, constant lift/drag coefficients, COESA dry/static atmosphere and caller-supplied uniform inertial wind. Ground-root trials clamp the gravity evaluation just above its radius guard; the accepted event remains at the surface. The atmosphere validity ceiling remains a hard failure.
 
 ## Dependency rules
 
