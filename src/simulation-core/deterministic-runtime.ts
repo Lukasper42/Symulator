@@ -508,8 +508,8 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
         runId: request.runId,
       }));
     }
-    if (stored.run.status === "completed" || stored.run.status === "cancelled") {
-      return err(domainError("simulation.run-not-advanceable", "Events cannot be scheduled for a completed or cancelled run.", {
+    if (stored.run.status === "completed" || stored.run.status === "cancelled" || stored.run.status === "failed") {
+      return err(domainError("simulation.run-not-advanceable", "Events cannot be scheduled for a completed, failed, or cancelled run.", {
         runId: request.runId,
         status: stored.run.status,
       }));
@@ -619,7 +619,7 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
 
             const handler = model.handleEvent;
             if (handler === undefined) {
-              return err(domainError("simulation.model-invalid", "An event subscriber has no handler.", {
+              return this.failRun(stored, domainError("simulation.model-invalid", "An event subscriber has no handler.", {
                 modelId: model.id,
                 eventType: event.type,
               }));
@@ -634,18 +634,18 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
             try {
               result = handler(eventContext);
             } catch {
-              return err(domainError("simulation.model-failed", "A model threw while handling a simulation event.", {
+              return this.failRun(stored, domainError("simulation.model-failed", "A model threw while handling a simulation event.", {
                 modelId: model.id,
                 eventId: event.id,
               }));
             }
             if (!result.ok) {
-              return err(result.error);
+              return this.failRun(stored, result.error);
             }
 
             const validated = validateModelState(result.value, currentState.at, vehicleIds);
             if ("name" in validated) {
-              return err(validated);
+              return this.failRun(stored, validated);
             }
             currentState = validated;
           }
@@ -690,17 +690,17 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
         try {
           result = model.advance(context);
         } catch {
-          return err(domainError("simulation.model-failed", "A model threw during deterministic state advancement.", {
+          return this.failRun(stored, domainError("simulation.model-failed", "A model threw during deterministic state advancement.", {
             modelId: model.id,
           }));
         }
         if (!result.ok) {
-          return err(result.error);
+          return this.failRun(stored, result.error);
         }
 
         const validated = validateModelState(result.value, currentState.at, vehicleIds);
         if ("name" in validated) {
-          return err(validated);
+          return this.failRun(stored, validated);
         }
         currentState = validated;
       }
@@ -738,8 +738,8 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
         runId,
       }));
     }
-    if (stored.run.status === "completed" || stored.run.status === "cancelled") {
-      return err(domainError("simulation.run-not-advanceable", "A completed or cancelled run cannot be cancelled again.", {
+    if (stored.run.status !== "created" && stored.run.status !== "running") {
+      return err(domainError("simulation.run-not-advanceable", "Only a created or running run can be cancelled.", {
         runId,
         status: stored.run.status,
       }));
@@ -748,6 +748,13 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
     const run = cloneAndFreeze({ ...stored.run, status: "cancelled" as const });
     this.runs.set(runId, Object.freeze({ run, pendingEvents: stored.pendingEvents }));
     return ok(run);
+  }
+
+  private failRun(stored: StoredRun, failure: DomainError): Result<SimulationRun, DomainError> {
+    // Terminal failure preserves the last committed state and the original event queue.
+    const run = cloneAndFreeze({ ...stored.run, status: "failed" as const });
+    this.runs.set(run.id, Object.freeze({ run, pendingEvents: stored.pendingEvents }));
+    return err(failure);
   }
 
   private scenarioFor(run: SimulationRun): SimulationScenario {
