@@ -7,8 +7,18 @@ import type { UnitQuaternion, Vector3 } from "../mathematics/index.js";
 
 /**
  * A transform mapping coordinates expressed in the source frame into
- * coordinates expressed in the destination frame. Translation is the source
- * origin expressed in the destination frame.
+ * coordinates expressed in the destination frame:
+ *
+ *   p_to = R(q_to_from) * p_from + translation_to_from
+ *
+ * The quaternion is an active, right-handed, scalar-last Hamilton rotation.
+ * Translation is the source origin expressed in destination-frame metres.
+ * When present, angularVelocity is the angular velocity of the source frame
+ * relative to the destination frame, expressed in destination-frame rad/s.
+ *
+ * This contract does not contain the linear velocity of the source origin;
+ * therefore it is sufficient for positions and directions, not a complete
+ * moving-frame velocity transformation.
  */
 export interface RigidTransform {
   readonly from: ReferenceFrameId;
