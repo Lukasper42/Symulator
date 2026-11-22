@@ -102,22 +102,24 @@ Implemented on the current development branch and covered by the Node test suite
 - Newtonian point-mass gravity `a = -μ r / |r|³` for one configured primary body, explicit reference-frame propagation, model version, and caller-selected minimum-radius guard;
 - ideal fixed-nozzle rocket engine thrust `F = ṁ Ve + Ae(Pe − Pa)`, including ambient-pressure correction, throttle-scaled propellant flow, and invalid negative-thrust operating-point rejection;
 - quadratic aerodynamic drag `D = ½ ρ V² Cd A`, opposite explicitly supplied relative airflow, with dynamic pressure and optional Mach number;
-- immutable versioned serial-stage mass state, active-stage-only propellant accounting, dry-mass jettison, and explicit spent-stage separation.
+- immutable versioned serial-stage mass state, active-stage-only propellant accounting, dry-mass jettison, and explicit spent-stage separation;
+- an initial one-dimensional radial ascent model in a separate `flight-dynamics` composition module, coupling COESA atmosphere, point-mass gravity, fixed-nozzle thrust, quadratic drag and propellant mass derivative through the Phase 3 integrator;
+- root-located terminal events for propellant depletion and ground impact, returned as explicit event-stop results rather than hidden state changes.
 
 The implementation carries SI quantity types, explicit versions/frames/body identity where relevant, typed range/configuration errors, declared sources and scope limits. CI verifies typecheck, production build and reference/behavior tests.
 
 ### Outstanding Phase 4 work
 
-- define a common flight state and coupled equations of motion; rotate thrust direction from vehicle/body coordinates into the propagation frame;
-- establish inertial/body-fixed/air-relative velocity transformations, including Earth's rotation and wind assumptions;
-- integrate gravity, thrust, drag and mass flow in a single deterministic derivative system with physically meaningful component tolerances;
+- extend the current 1D radial state to a frame-explicit 3D translational and ultimately six-degree-of-freedom rigid-body state;
+- rotate thrust direction from vehicle/body coordinates into the propagation frame and establish inertial/body-fixed/air-relative velocity transformations, including Earth's rotation and wind assumptions;
+- add verified rotational dynamics, inertia evolution, aerodynamic moments/lift, and thrust-vector/attitude coupling;
 - connect propellant depletion, engine cutoff, stage separation and impact to root-located integration events and explicit state resets;
 - add attitude/angular-rate dynamics, inertia tensor evolution, aerodynamic moments/lift and documented engine/aerodynamic performance maps;
 - compare integrated trajectories against independently generated reference cases with declared error budgets and parameter provenance.
 
 ### Scientific scope and exclusions
 
-This is a set of component models, not yet a complete rocket or flight simulator. No six-degree-of-freedom flight dynamics, thrust-vector/attitude coupling, GNC, wind/weather model, non-spherical or multi-body gravity, variable-nozzle/chamber maps, aerodynamic lift/moments/heating, automatic cutoff/staging, or end-to-end launch trajectory is implemented. COESA 1976 is a dry/static reference profile and is not a weather model. Its 84.852 km geopotential ceiling is strict.
+The current coupled flight demonstrator is one-dimensional and radial. It assumes thrust always acts outward along the radial axis, a non-rotating reference frame and zero wind. It does not yet provide 3D or six-degree-of-freedom dynamics, thrust-vector/attitude coupling, GNC, weather/wind, non-spherical or multi-body gravity, variable-nozzle/chamber maps, aerodynamic lift/moments/heating, physical stage-separation impulses, or a realistic end-to-end launch trajectory. COESA 1976 remains a dry/static reference profile, not a weather model, with a strict 84.852 km geopotential ceiling.
 
 Phase 4 is complete only when the component models are coupled into explicit, frame-consistent equations of motion and staging/cutoff events, and representative integrated trajectories pass independent reference comparisons. Component unit tests alone are not the exit condition.
 
