@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { err, identifier, ok, si } from "../dist/foundation/index.js";
-import { createDeterministicSimulationRuntime } from "../dist/simulation-core/index.js";
+import { err, identifier, ok, si } from "../../dist/foundation/index.js";
+import { createDeterministicSimulationRuntime } from "../../dist/simulation-core/index.js";
 
 const epoch = Object.freeze({
   iso8601: "2026-01-01T00:00:00Z",
