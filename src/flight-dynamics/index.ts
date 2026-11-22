@@ -16,3 +16,11 @@ export type {
   SixDofRocketFlightProblem,
   SixDofRocketFlightRun,
 } from "./six-dof-rocket-flight.js";
+
+export {
+  computeStageSeparationImpulse,
+} from "./stage-separation.js";
+export type {
+  StageSeparationImpulseRequest,
+  StageSeparationImpulseResult,
+} from "./stage-separation.js";

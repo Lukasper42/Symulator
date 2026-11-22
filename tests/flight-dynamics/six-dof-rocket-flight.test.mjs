@@ -225,6 +225,43 @@ test("six-DOF integration locates ground impact and keeps gravity finite during 
   close(run.finalAltitude, 0, 1e-7);
 });
 
+
+test("six-DOF point-mass trajectory matches the independent circular-orbit solution", async () => {
+  const orbitRadius = radius + 80_000;
+  const mu = Number(PHYSICAL_CONSTANTS.earth.standardGravitationalParameter);
+  const circularSpeed = Math.sqrt(mu / orbitRadius);
+  const duration = 20;
+  const meanMotion = Math.sqrt(mu / (orbitRadius ** 3));
+  const p0 = problem();
+  const p = problem({
+    endAt: Object.freeze({ epoch, elapsed: si.seconds(duration) }),
+    configuration: {
+      ...p0.configuration,
+      initialPositionInertial: {
+        x: si.meters(orbitRadius), y: si.meters(0), z: si.meters(0),
+      },
+      initialVelocityInertial: {
+        x: si.metersPerSecond(0), y: si.metersPerSecond(circularSpeed), z: si.metersPerSecond(0),
+      },
+      throttle: 0,
+      dragCoefficient: 0,
+      liftCoefficient: 0,
+    },
+  });
+  const run = value(await simulateSixDofRocketFlight(p, settings({
+    initialStep: si.seconds(0.1),
+    maximumStep: si.seconds(0.5),
+  })));
+  assert.equal(run.integration.status, "completed");
+  const angle = meanMotion * duration;
+  close(run.finalPositionInertial.x, orbitRadius * Math.cos(angle), 0.05);
+  close(run.finalPositionInertial.y, orbitRadius * Math.sin(angle), 0.05);
+  close(run.finalPositionInertial.z, 0, 1e-6);
+  close(run.finalVelocityInertial.x, -circularSpeed * Math.sin(angle), 2e-4);
+  close(run.finalVelocityInertial.y, circularSpeed * Math.cos(angle), 2e-4);
+  close(run.finalAltitude, 80_000, 0.05);
+});
+
 test("six-DOF model rejects a non-positive-definite inertia tensor", async () => {
   const base = problem();
   const p = problem({
