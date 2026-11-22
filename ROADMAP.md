@@ -129,14 +129,24 @@ The completed six-DOF model is a reusable reference baseline, not a vehicle-spec
 
 Phase 4 is complete for this documented physical-model and 6-DOF reference scope. These implementations and tests do not establish vehicle-specific predictive accuracy, flight safety, certification or qualification. Phase 5 adds mission-level orchestration, telemetry, replay, trajectory analysis and comparison workflows.
 
-## Phase 5 — Trajectory, orbit, telemetry, and analysis
+## Phase 5 — Trajectory, orbit, telemetry, and analysis (in progress)
 
-- integrate verified model combinations into bounded mission scenarios;
-- add telemetry sinks, replay metadata, analysis queries, and export adapters;
-- implement orbital mechanics only after frame/time and gravity contracts are verified;
-- add uncertainty, sensitivity, and comparison tooling as explicitly scoped capabilities.
+### Implemented first increment
 
-Exit condition: results are traceable to scenario/configuration/model/data versions and can be reproduced from stored inputs.
+- append-only in-memory telemetry recorder with immutable snapshots and schema-versioned archives;
+- strict simulation/scenario identity, contiguous snapshot sequence, monotonic simulation time, exact sample/snapshot instant, unique channel, finite-value and SI-unit-label validation;
+- archive restore, sequential replay to a caller-provided sink, and bounded channel-series selection;
+- frame-explicit trajectory analysis for geocentric altitude extrema, apogee time, speed extrema, elapsed duration and sampled polyline path length;
+- trajectory comparison over the common interval using linear interpolation at the union of both sample grids, reporting RMS and maximum position/velocity errors.
+
+### Remaining Phase 5 scope
+
+- mission-plan validation and event/phase sequencing across powered flight, coast, staging, payload and recovery phases;
+- adapters for durable telemetry/archive storage and explicit provenance manifests tying a run to configuration, model, and external-data versions;
+- trajectory resampling/export and verified orbital-element/transfer analysis;
+- uncertainty, sensitivity, and cross-tool comparison workflows with independent reference data.
+
+Exit condition: mission outputs are traceable to scenario/configuration/model/data versions and can be reproduced from stored inputs. The current telemetry recorder is in-memory only; archive format is a stable serialization contract, not a storage backend. Trajectory comparison uses piecewise-linear interpolation and is diagnostic, not a high-order interpolator or validation against flight data.
 
 ## Phase 6 — Application and visualization adapters
 

@@ -75,6 +75,10 @@
     "./flight-dynamics": {
       "types": "./dist/flight-dynamics/index.d.ts",
       "default": "./dist/flight-dynamics/index.js"
+    },
+    "./trajectory-analysis": {
+      "types": "./dist/trajectory-analysis/index.d.ts",
+      "default": "./dist/trajectory-analysis/index.js"
     }
   },
   "scripts": {

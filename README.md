@@ -25,6 +25,8 @@ Included on the development branch:
 - immutable serial-stage mass state, propellant consumption accounting, dry-mass jettison, and explicit spent-stage separation;
 - one-dimensional radial and coupled six-degree-of-freedom rocket-flight models using Dormand–Prince 5(4), including 3D translation, body-to-inertial quaternion attitude, body angular rates, Euler rigid-body moments, Earth-spin air-relative velocity, thrust-vector rotation, lift/drag and root-located propellant-depletion/ground-impact stop events;
 - an ideal momentum-conserving stage-separation impulse calculation that maps a requested body-frame relative separation velocity into inertial velocity increments for both bodies;
+- append-only in-memory telemetry recording with schema-versioned archives, sequence/time validation, immutable snapshots, channel queries and sequential replay;
+- frame-explicit trajectory analysis for altitude/speed/path metrics and time-aligned comparison of two sampled trajectories;
 - built-in Node.js reference/contract tests and GitHub Actions typecheck/build/test verification.
 
 Not implemented or not claimed:
@@ -41,7 +43,7 @@ Not implemented or not claimed:
 - named time-dependent ITRF realization/plate-motion conversion from the WGS 84 ensemble;
 - geodetic survey validation, flight qualification, persistence adapters, telemetry transports, UI or 3D rendering.
 
-Phases 1–4 are implemented and CI-verified for their documented supported scopes. Phase 4 includes a 6-DOF reference flight model, analytical point-mass orbit comparison, rigid-body attitude reference cases, and momentum-conserving stage-separation kinematics. See ROADMAP.md for the exact completed scope and limitations.
+Phases 1–4 are implemented and CI-verified for their documented supported scopes. Phase 5 is in progress: the first increment adds reusable telemetry archives/replay and trajectory analysis/comparison; automated mission sequencing and persistent storage remain future work. Phase 4 includes a 6-DOF reference flight model, analytical point-mass orbit comparison, rigid-body attitude reference cases, and momentum-conserving stage-separation kinematics. See ROADMAP.md for the exact completed scope and limitations.
 
 ## Quick start
 

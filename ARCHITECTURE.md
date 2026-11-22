@@ -44,7 +44,8 @@ The diagram expresses allowed dependency direction, not runtime behavior. It doe
 | `physics-models` | Composable physical-model input/output and force/moment contribution contracts | lower domain contracts only; never `simulation-core` |
 | `orbital-mechanics` | Orbit-state and gravitational-model contracts | `foundation`, `mathematics`, `coordinate-systems` |
 | `simulation-core` | Scenario, model, event, immutable snapshot, run lifecycle, and deterministic orchestration runtime | `foundation`, `vehicle-models`; runtime implementations remain independent of application and adapter modules |
-| `telemetry` | Immutable sample, frame, series, and sink contracts | `foundation`, `mathematics`, read-only core snapshots |
+| `telemetry` | Immutable sample/frame contracts, append-only in-memory recording, archive restore/replay and channel queries | `foundation`, `mathematics`, read-only core snapshots |
+| `trajectory-analysis` | Frame/epoch-checked trajectory summaries and time-aligned run comparison | `foundation`, `mathematics` |
 | `visualization-3d` | Renderer-agnostic scene/frame/data-adapter contracts | `foundation`, `mathematics`, `coordinate-systems`, telemetry/view contracts; never a concrete renderer |
 | `configuration` | Versioned simulation/configuration document contracts and validation reporting types | `foundation` |
 | `persistence` | Repository and document-storage ports | `foundation`, `configuration` |
@@ -66,6 +67,12 @@ The six-DOF model rotates the supplied body thrust axis into the inertial frame,
 Both solvers return terminal root events for propellant depletion and ground impact. The caller decides how to shut down an engine, update a staged-mass configuration, apply a separation impulse and restart. `computeStageSeparationImpulse` distributes a requested relative stage-separation velocity between the retained vehicle and discarded stage according to their masses, preserving centre-of-mass momentum in the ideal two-body impulse model.
 
 Supported assumptions include a fixed body inertia tensor during each burn, one Newtonian point-mass primary, fixed engine exit parameters, constant lift/drag coefficients, COESA dry/static atmosphere and caller-supplied uniform inertial wind. Ground-root trials clamp the gravity evaluation just above its radius guard; the accepted event remains at the surface. The atmosphere validity ceiling remains a hard failure.
+
+## Phase 5 analysis and telemetry boundary
+
+The telemetry module is an outer read-only consumer of immutable simulation snapshots. Its in-memory recorder validates simulation/scenario identity, contiguous snapshot sequence, non-decreasing run time, exact equality between each sample instant and its snapshot instant, unique channel IDs per frame, finite numeric values and explicit SI unit labels. Archives carry a schema version and can be restored or replayed sequentially into any supplied telemetry sink. The recorder does not choose a file format, database, clock, transport or persistence provider.
+
+The trajectory-analysis module consumes caller-sampled position/velocity vectors. The caller must identify the primary body, inertial frame and spherical reference radius; positions are relative to the primary-body centre and all samples must share one explicit epoch/time standard and be strictly time ordered. Altitude is computed as radius minus the supplied reference radius. Path length is a sampled polyline estimate. Run comparison uses linear interpolation on the union of sample times within the common interval; it is a diagnostic metric and not a dense-output ODE interpolant, uncertainty estimator or flight-data validation method.
 
 ## Dependency rules
 
