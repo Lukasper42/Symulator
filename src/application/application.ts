@@ -1,5 +1,5 @@
 import { DOMAIN_ERROR_CODES, err, ok } from "../foundation/index.js";
-import type { DomainError, Result } from "../foundation/index.js";
+import type { DomainError, Result, TimeInstant } from "../foundation/index.js";
 import type {
   AdvanceSimulationRequest,
   CreateSimulationRunRequest,
@@ -42,6 +42,92 @@ function isResult<Value>(candidate: unknown): candidate is Result<Value, DomainE
   if (typeof candidate.ok !== "boolean") return false;
   if (candidate.ok) return "value" in candidate;
   return "error" in candidate && isDomainError(candidate.error);
+}
+
+function sameInstant(candidate: unknown, expected: TimeInstant): boolean {
+  if (typeof candidate !== "object" || candidate === null ||
+      !("epoch" in candidate) || !("elapsed" in candidate)) return false;
+  const epoch = candidate.epoch;
+  if (typeof epoch !== "object" || epoch === null ||
+      !("iso8601" in epoch) || !("standard" in epoch)) return false;
+  return epoch.iso8601 === expected.epoch.iso8601 &&
+    epoch.standard === expected.epoch.standard &&
+    candidate.elapsed === expected.elapsed &&
+    typeof candidate.elapsed === "number" &&
+    Number.isFinite(candidate.elapsed);
+}
+
+function isTelemetryFrameForRun(candidate: unknown, run: SimulationRun): candidate is TelemetryFrame {
+  if (typeof candidate !== "object" || candidate === null ||
+      !("snapshot" in candidate) || !("samples" in candidate) ||
+      !Array.isArray(candidate.samples)) return false;
+  const snapshot = candidate.snapshot;
+  if (typeof snapshot !== "object" || snapshot === null ||
+      !("simulationId" in snapshot) || !("scenarioId" in snapshot) ||
+      !("sequence" in snapshot) || !("state" in snapshot)) return false;
+  const state = snapshot.state;
+  if (typeof state !== "object" || state === null || !("at" in state)) return false;
+  const instant = run.snapshot.state.at;
+  if (snapshot.simulationId !== run.snapshot.simulationId ||
+      snapshot.scenarioId !== run.snapshot.scenarioId ||
+      snapshot.sequence !== run.snapshot.sequence ||
+      !sameInstant(state.at, instant)) return false;
+  const samples: readonly unknown[] = candidate.samples;
+  for (let index = 0; index < samples.length; index += 1) {
+    if (!(index in samples)) return false;
+    const sample = samples[index];
+    if (typeof sample !== "object" || sample === null ||
+        !("at" in sample) || !sameInstant(sample.at, instant)) return false;
+  }
+  return true;
+}
+
+function isVisualEntity(candidate: unknown): boolean {
+  if (typeof candidate !== "object" || candidate === null ||
+      !("id" in candidate) || !("referenceFrame" in candidate) ||
+      !("position" in candidate) || !("orientation" in candidate) ||
+      !("metadata" in candidate)) return false;
+  if (typeof candidate.id !== "string" || candidate.id.trim().length === 0 ||
+      typeof candidate.referenceFrame !== "string" || candidate.referenceFrame.trim().length === 0) return false;
+  const position = candidate.position;
+  if (typeof position !== "object" || position === null ||
+      !("x" in position) || !("y" in position) || !("z" in position) ||
+      ![position.x, position.y, position.z].every(
+        (component) => typeof component === "number" && Number.isFinite(component),
+      )) return false;
+  const orientation = candidate.orientation;
+  if (typeof orientation !== "object" || orientation === null ||
+      !("x" in orientation) || !("y" in orientation) ||
+      !("z" in orientation) || !("w" in orientation) ||
+      ![orientation.x, orientation.y, orientation.z, orientation.w].every(
+        (component) => typeof component === "number" && Number.isFinite(component),
+      )) return false;
+  const metadata = candidate.metadata;
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return false;
+  for (const key of Object.keys(metadata)) {
+    const descriptor = Object.getOwnPropertyDescriptor(metadata, key);
+    if (descriptor === undefined || !("value" in descriptor) ||
+        typeof descriptor.value !== "string") return false;
+  }
+  return !("scale" in candidate) ||
+    (typeof candidate.scale === "number" && Number.isFinite(candidate.scale));
+}
+
+function isVisualizationFrameForRun(
+  candidate: unknown,
+  run: SimulationRun,
+  telemetry: TelemetryFrame,
+): candidate is VisualizationFrame {
+  if (typeof candidate !== "object" || candidate === null ||
+      !("at" in candidate) || !("sourceTelemetry" in candidate) ||
+      !("entities" in candidate) || !Array.isArray(candidate.entities)) return false;
+  if (candidate.sourceTelemetry !== telemetry ||
+      !sameInstant(candidate.at, run.snapshot.state.at)) return false;
+  const entities: readonly unknown[] = candidate.entities;
+  for (let index = 0; index < entities.length; index += 1) {
+    if (!(index in entities) || !isVisualEntity(entities[index])) return false;
+  }
+  return true;
 }
 
 function failed(error: DomainError): OutputDeliveryStatus {
@@ -117,10 +203,17 @@ async function deliverOutputs(
     });
   }
 
-  const telemetryProjection = project(
+  const projectedTelemetry = project(
     "Telemetry frame factory",
     () => telemetryFactory(run),
   );
+  const telemetryProjection = projectedTelemetry.ok &&
+    !isTelemetryFrameForRun(projectedTelemetry.value, run)
+    ? err(domainFailure(
+        "validation.failed",
+        "Telemetry projection must preserve the committed run identity, snapshot sequence and simulation instant.",
+      ))
+    : projectedTelemetry;
 
   let telemetryStatus: OutputDeliveryStatus = NOT_CONFIGURED;
   if (telemetryConfigured) {
@@ -141,10 +234,17 @@ async function deliverOutputs(
           "A visualization port is configured without a visualization frame factory.",
         ));
       } else {
-        const visualizationProjection = project(
+        const projectedVisualization = project(
           "Visualization frame factory",
           () => visualizationFactory(run, telemetryProjection.value),
         );
+        const visualizationProjection = projectedVisualization.ok &&
+          !isVisualizationFrameForRun(projectedVisualization.value, run, telemetryProjection.value)
+          ? err(domainFailure(
+              "validation.failed",
+              "Visualization projection must preserve the run instant and source telemetry frame, with finite entity coordinates and orientation.",
+            ))
+          : projectedVisualization;
         visualizationStatus = visualizationProjection.ok
           ? await publish(
               "Visualization port",

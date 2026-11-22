@@ -248,3 +248,53 @@ test("captures selected adapters so later dependency-object mutation cannot redi
   assert.equal(result.ok, true);
   assert.deepEqual(events, ["original"]);
 });
+
+test("rejects telemetry projected from a different committed snapshot before publishing", async () => {
+  let published = false;
+  const mismatchedFrame = Object.freeze({
+    snapshot: Object.freeze({ ...snapshot, sequence: 99 }),
+    samples: Object.freeze([]),
+  });
+  const app = createSimulationApplication({
+    simulationRuntime: runtime(),
+    telemetryFrameFactory: () => ok(mismatchedFrame),
+    telemetrySink: { publish: async () => { published = true; return ok(undefined); } },
+  });
+  assert.equal(app.ok, true);
+  const result = await app.value.createRun(request);
+  assert.equal(result.ok, true);
+  assert.equal(result.value.outputs.telemetry.status, "failed");
+  assert.equal(published, false);
+  if (result.value.outputs.telemetry.status === "failed") {
+    assert.equal(result.value.outputs.telemetry.error.code, "validation.failed");
+  }
+});
+
+test("rejects visualization frames with a mismatched instant or non-finite scene coordinates", async () => {
+  let published = false;
+  const invalidVisualization = Object.freeze({
+    at: Object.freeze({ epoch, elapsed: 2 }),
+    sourceTelemetry: telemetryFrame,
+    entities: Object.freeze([{
+      id: "vehicle-01",
+      referenceFrame: "inertial",
+      position: Object.freeze({ x: Number.NaN, y: 0, z: 0 }),
+      orientation: Object.freeze({ x: 0, y: 0, z: 0, w: 1 }),
+      metadata: Object.freeze({}),
+    }]),
+  });
+  const app = createSimulationApplication({
+    simulationRuntime: runtime(),
+    telemetryFrameFactory: () => ok(telemetryFrame),
+    visualizationFrameFactory: () => ok(invalidVisualization),
+    visualizationPort: { publish: async () => { published = true; return ok(undefined); } },
+  });
+  assert.equal(app.ok, true);
+  const result = await app.value.createRun(request);
+  assert.equal(result.ok, true);
+  assert.equal(result.value.outputs.visualization.status, "failed");
+  assert.equal(published, false);
+  if (result.value.outputs.visualization.status === "failed") {
+    assert.equal(result.value.outputs.visualization.error.code, "validation.failed");
+  }
+});
