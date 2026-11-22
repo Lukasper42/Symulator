@@ -21,5 +21,8 @@
 
 ### Verification
 
-- Source and test changes were committed on the existing development branch.
-- CI verification is required for the final commit; results must be read from the corresponding GitHub Actions run before this entry is considered verified.
+- Implementation/final code commit: `ce2ccc31c90867686aa04a973bedfe12b395873f`.
+- GitHub push CI: [run 45063988191](https://github.com/Lukasper42/Symulator/actions/runs/45063988191) — succeeded.
+- GitHub pull-request CI: [run 45063993998](https://github.com/Lukasper42/Symulator/actions/runs/45063993998) — succeeded.
+- CI executed `npm run verify`: strict TypeScript typecheck, production build, and Node.js suite — **112 passed, 0 failed**.
+- Local typecheck/build/tests were not run in this session; verification evidence above is from GitHub Actions.
