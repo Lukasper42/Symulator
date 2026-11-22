@@ -56,6 +56,26 @@ The kernel is not an ODE solver. Do not place physical integration, unit convers
 
 The GitHub Actions workflow runs npm ci and npm run verify for pushes to the development branches and pull requests targeting master.
 
+## Mathematical and frame operations
+
+Use the exported operations from the mathematics public API. Value types are readonly; constructors and operations return Result for invalid, non-finite, overflowed, zero-norm, or singular cases. Do not bypass a failed Result with a fabricated zero vector or identity matrix.
+
+The quaternion convention is fixed: Hamilton scalar-last (x, y, z, w), active right-handed rotation, and left ⊗ right applies right first. Use UnitQuaternion values from the validating factory functions. Euler angles are Z-Y-X yaw-pitch-roll only when the API explicitly says ZYX. Do not infer an Euler sequence from field names alone.
+
+Matrices are row-major. Matrix inversion requires a caller-supplied relative determinant threshold in the open interval (0, 1); choose that threshold from the matrix's scale/conditioning and the downstream error budget. The library does not claim one tolerance suits every application.
+
+Vector dot/cross and matrix products create product dimensions. Their results use plain numeric components where the type system cannot express dimensional multiplication. Relabel them only after deriving the physical unit algebra. In particular, cross(position, position) has area dimensions, not length.
+
+The current time API validates UTC calendar labels ending in Z and TAI/TT/TDB labels without a zone suffix. It does not parse/convert leap seconds or convert between time scales. Compare instants only when their exact epoch strings and standards match. Do not replace these rules with Date.parse or local timezone assumptions.
+
+RigidTransform maps p_to = R(q_to_from) p_from + translation_to_from. Translation is expressed in the destination frame. Composition order is explicit and requires a matching intermediate frame and exact timestamp. Quaternion-only transforms assume right-handed orthonormal frames. RigidTransform currently lacks source-origin linear velocity, so do not use it for full moving-frame velocity conversion.
+
+## Phase 2 verification
+
+The Node test suite contains independent algebraic reference checks for a 3 × 3 matrix inverse, a right-handed quarter-turn rotation, vector identities, transform inversion/composition, epoch calendar validation, exact instant comparison, and rejection paths. These tests verify the software operations. They do not validate geodetic/Earth-orientation transformations or a flight model.
+
+Before introducing a geodetic, inertial, body-fixed, or local-tangent production transform provider, select and version the reference system, axis realization, Earth-orientation data, epoch/time-scale handling, interpolation policy, validity interval, uncertainty, and independent reference cases. Never insert approximate EOP or leap-second data as constants without provenance.
+
 ## Adding a domain capability
 
 For a new model or subsystem:
