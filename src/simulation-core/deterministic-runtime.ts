@@ -2,7 +2,6 @@ import { err, ok, si } from "../foundation/index.js";
 import type {
   DomainError,
   DomainErrorCode,
-  JsonValue,
   Result,
   SimulationRunId,
   TimeInstant,
@@ -136,7 +135,7 @@ function cloneAndFreeze<T>(value: T, ancestors = new WeakSet<object>()): T {
 
 function compareEvents(left: SimulationEvent, right: SimulationEvent): number {
   if (left.at.elapsed !== right.at.elapsed) {
-    return left.at.elapsed - right.at.elapsed;
+    return left.at.elapsed < right.at.elapsed ? -1 : 1;
   }
   return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
 }
@@ -243,8 +242,8 @@ function sortModels(models: readonly SimulationModel[]): {
     .sort();
   const ordered: SimulationModel[] = [];
 
-  for (let cursor = 0; cursor < ready.length; cursor += 1) {
-    const id = ready[cursor];
+  while (ready.length > 0) {
+    const id = ready.shift();
     if (id === undefined) {
       continue;
     }
@@ -490,7 +489,7 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
 
   public async getRun(
     runId: SimulationRunId,
-  ): Promise<ReturnType<typeof ok<SimulationRun>> | ReturnType<typeof err>> {
+  ): Promise<Result<SimulationRun, DomainError>> {
     const stored = this.runs.get(runId);
     if (stored === undefined) {
       return err(domainError("simulation.run-not-found", "The requested simulation run does not exist.", {
@@ -502,7 +501,7 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
 
   public async scheduleEvent(
     request: { readonly runId: SimulationRunId; readonly event: SimulationEvent },
-  ): Promise<ReturnType<typeof ok<SimulationRun>> | ReturnType<typeof err>> {
+  ): Promise<Result<SimulationRun, DomainError>> {
     const stored = this.runs.get(request.runId);
     if (stored === undefined) {
       return err(domainError("simulation.run-not-found", "The requested simulation run does not exist.", {
@@ -570,7 +569,7 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
 
   public async advance(
     request: AdvanceSimulationRequest,
-  ): Promise<ReturnType<typeof ok<SimulationRun>> | ReturnType<typeof err>> {
+  ): Promise<Result<SimulationRun, DomainError>> {
     const stored = this.runs.get(request.runId);
     if (stored === undefined) {
       return err(domainError("simulation.run-not-found", "The requested simulation run does not exist.", {
@@ -732,7 +731,7 @@ export class DeterministicSimulationRuntime implements DeterministicSimulationRu
 
   public async cancelRun(
     runId: SimulationRunId,
-  ): Promise<ReturnType<typeof ok<SimulationRun>> | ReturnType<typeof err>> {
+  ): Promise<Result<SimulationRun, DomainError>> {
     const stored = this.runs.get(runId);
     if (stored === undefined) {
       return err(domainError("simulation.run-not-found", "The requested simulation run does not exist.", {
