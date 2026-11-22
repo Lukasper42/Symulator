@@ -157,8 +157,9 @@ test("IERS C04 parser accepts the official fixed-width ASCII record format", () 
     ["0.000100", 12], ["0.000200", 12], ["0.0003000", 12],
     ["0.000010", 12], ["0.000020", 12], ["0.0000300", 12],
     ["0.000040", 12], ["0.000050", 12], ["0.000060", 12],
-    ["0.000070", 12], ["0.000080", 12], ["0.0000900", 12],
+    ["0.000070", 12], ["0.000080", 12],
   ].map(([value, width]) => String(value).padStart(Number(width), " ")).join("");
+  assert.equal(fixed.length, 218);
   const fixedNextDay = fixed.slice(0, 8) + String("26").padStart(4, " ") +
     fixed.slice(12, 16) + String("60001.00").padStart(10, " ") + fixed.slice(26);
   const dataset = value(parseIersC04DailyText(fixed + "\n" + fixedNextDay, {

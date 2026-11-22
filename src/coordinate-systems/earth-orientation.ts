@@ -144,12 +144,7 @@ export function parseIersC04DailyText(
     if (!/^\d{4}\s+\d{1,2}\s+\d{1,2}\s+/.test(line)) continue;
     let columns: number[];
     if (line.length >= 218) {
-      const widths = [
-        4, 4, 4, 4, 10,
-        12, 12, 12, 12, 12, 12, 12, 12,
-        12, 12, 12, 12, 12, 12, 12, 12,
-        12,
-      ];
+      const widths = [4, 4, 4, 4, 10, ...Array.from({ length: 16 }, () => 12)];
       let offset = 0;
       columns = widths.map((width) => {
         const raw = line.slice(offset, offset + width).trim();
