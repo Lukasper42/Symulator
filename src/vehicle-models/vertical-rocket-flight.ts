@@ -90,16 +90,25 @@ export async function simulateVerticalRocketFlight(
   settings: DormandPrince54Settings,
 ): Promise<Result<VerticalRocketFlightRun, DomainError>> {
   const configuration = problem.configuration;
+  const referenceRadius = Number(configuration.referenceRadius);
+  const dryMass = Number(configuration.dryMass);
+  const payloadMass = Number(configuration.payloadMass);
+  const initialPropellantMass = Number(configuration.initialPropellantMass);
+  const initialAltitude = Number(configuration.initialAltitude);
+  const initialVerticalVelocity = configuration.initialVerticalVelocity;
+  const referenceArea = configuration.referenceArea;
+  const dragCoefficient = configuration.dragCoefficient;
+  const throttleSetting = configuration.throttle;
   const values = [
-    Number(configuration.referenceRadius),
-    Number(configuration.dryMass),
-    Number(configuration.payloadMass),
-    Number(configuration.initialPropellantMass),
-    Number(configuration.initialAltitude),
-    configuration.initialVerticalVelocity,
-    configuration.referenceArea,
-    configuration.dragCoefficient,
-    configuration.throttle,
+    referenceRadius,
+    dryMass,
+    payloadMass,
+    initialPropellantMass,
+    initialAltitude,
+    initialVerticalVelocity,
+    referenceArea,
+    dragCoefficient,
+    throttleSetting,
   ];
   if (
     typeof configuration.id !== "string" || configuration.id.length === 0 ||
@@ -108,9 +117,10 @@ export async function simulateVerticalRocketFlight(
     typeof configuration.primaryBody !== "string" || configuration.primaryBody.length === 0 ||
     typeof configuration.referenceFrame !== "string" || configuration.referenceFrame.length === 0 ||
     !values.every(Number.isFinite) ||
-    values[0] <= 0 || values[1] <= 0 || values[2] < 0 || values[3] <= 0 ||
-    values[4] < 0 || values[5] < 0 || values[6] <= 0 || values[7] < 0 ||
-    values[8] < 0 || values[8] > 1 ||
+    referenceRadius <= 0 || dryMass <= 0 || payloadMass < 0 ||
+    initialPropellantMass <= 0 || initialAltitude < 0 ||
+    initialVerticalVelocity < 0 || referenceArea <= 0 ||
+    dragCoefficient < 0 || throttleSetting < 0 || throttleSetting > 1 ||
     configuration.gravity.primaryBody !== configuration.primaryBody ||
     typeof configuration.engine.id !== "string" ||
     typeof configuration.engine.version !== "string"
@@ -141,7 +151,7 @@ export async function simulateVerticalRocketFlight(
       "gravity:" + configuration.gravity.id + "@" + configuration.gravity.version,
       "engine:" + configuration.engine.id + "@" + configuration.engine.version,
     ].join("|"),
-    evaluate(at, state) {
+    evaluate(at: TimeInstant, state: readonly number[]) {
       const altitude = state[VERTICAL_ROCKET_STATE_INDEX.altitude];
       const verticalVelocity = state[VERTICAL_ROCKET_STATE_INDEX.verticalVelocity];
       const rawPropellantMass = state[VERTICAL_ROCKET_STATE_INDEX.propellantMass];
