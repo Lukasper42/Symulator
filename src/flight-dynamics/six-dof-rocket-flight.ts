@@ -27,6 +27,7 @@ import {
 } from "../mathematics/index.js";
 import {
   evaluateAerodynamicDrag,
+  evaluateAerodynamicLift,
   evaluateRocketEngine,
 } from "../physics-models/index.js";
 import type { RocketEngineDefinition } from "../physics-models/index.js";
@@ -303,11 +304,21 @@ export async function simulateSixDofRocketFlight(
         return err(invalid("Six-DOF vehicle mass must remain positive.", "simulation.invalid-state"));
       }
 
+      // Event-root bisection can evaluate a tiny distance below the surface.
+      // Keep the point-mass gravity evaluation on the configured body surface
+      // for those trial states; the accepted event state is exactly at impact.
+      const gravityPosition = altitude < 0 && radius > 0
+        ? Object.freeze({
+          x: si.meters(x * Number(c.referenceRadius) / radius),
+          y: si.meters(y * Number(c.referenceRadius) / radius),
+          z: si.meters(z * Number(c.referenceRadius) / radius),
+        })
+        : position;
       const gravity = c.gravity.evaluate({
         at,
         primaryBody: c.primaryBody,
         referenceFrame: c.inertialFrame,
-        position,
+        position: gravityPosition,
       });
       if (!gravity.ok) return gravity;
 
@@ -322,10 +333,15 @@ export async function simulateSixDofRocketFlight(
         c.windVelocityInertial,
       );
       const relativeAirVelocity = subtract3(velocity, atmosphereVelocity);
+      const relativeAirVelocitySi = Object.freeze({
+        x: si.metersPerSecond(relativeAirVelocity.x),
+        y: si.metersPerSecond(relativeAirVelocity.y),
+        z: si.metersPerSecond(relativeAirVelocity.z),
+      });
       const drag = evaluateAerodynamicDrag({
         modelId: ("six-dof-drag:" + c.id) as ModelId,
         referenceFrame: c.inertialFrame,
-        relativeAirVelocity,
+        relativeAirVelocity: relativeAirVelocitySi,
         density: atmosphere.value.density,
         dragCoefficient: si.dimensionless(c.dragCoefficient),
         referenceArea: si.squareMeters(c.referenceArea),
@@ -333,35 +349,17 @@ export async function simulateSixDofRocketFlight(
       });
       if (!drag.ok) return drag;
 
-      const relativeSpeed = Math.hypot(
-        relativeAirVelocity.x, relativeAirVelocity.y, relativeAirVelocity.z,
-      );
-      let liftForceInertial: Vector3<number> = Object.freeze({ x: 0, y: 0, z: 0 });
-      if (relativeSpeed > 0 && c.liftCoefficient !== 0) {
-        const liftNormalInertial = rotateVectorByQuaternion(
-          attitudeBodyToInertial,
-          liftNormal.value,
-        );
-        if (!liftNormalInertial.ok) return liftNormalInertial;
-        const flowUnit = scale3(relativeAirVelocity, 1 / relativeSpeed);
-        const projection = (
-          liftNormalInertial.value.x * flowUnit.x +
-          liftNormalInertial.value.y * flowUnit.y +
-          liftNormalInertial.value.z * flowUnit.z
-        );
-        const perpendicular = subtract3(
-          liftNormalInertial.value,
-          scale3(flowUnit, projection),
-        );
-        const perpendicularUnit = normalizeVector(perpendicular);
-        if (perpendicularUnit.ok) {
-          const dynamicPressure = Number(drag.value.dynamicPressure);
-          liftForceInertial = scale3(
-            perpendicularUnit.value,
-            dynamicPressure * c.liftCoefficient * c.referenceArea,
-          );
-        }
-      }
+      const lift = evaluateAerodynamicLift({
+        modelId: ("six-dof-lift:" + c.id) as ModelId,
+        referenceFrame: c.inertialFrame,
+        relativeAirVelocity: relativeAirVelocitySi,
+        liftNormal: liftNormal.value,
+        density: atmosphere.value.density,
+        liftCoefficient: c.liftCoefficient,
+        referenceArea: si.squareMeters(c.referenceArea),
+      });
+      if (!lift.ok) return lift;
+      const liftForceInertial = lift.value.force;
 
       const throttle = propellantMass > 0 ? c.throttle : 0;
       const engine = evaluateRocketEngine(c.engine, atmosphere.value.pressure, throttle);

@@ -20,3 +20,11 @@ export type {
   RocketEngineDefinition,
   RocketEngineOperatingPoint,
 } from "./rocket-engine.js";
+
+export {
+  evaluateAerodynamicLift,
+} from "./aerodynamic-lift.js";
+export type {
+  AerodynamicLiftRequest,
+  AerodynamicLiftResult,
+} from "./aerodynamic-lift.js";
