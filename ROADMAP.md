@@ -11,7 +11,7 @@ This roadmap is a sequencing guide, not a claim that the listed capabilities alr
 
 Exit condition: the scaffold type-checks and provides clear ownership for future work. No simulation behavior is required or implied.
 
-## Phase 1 — Deterministic simulation kernel (implementation in progress)
+## Phase 1 — Deterministic simulation kernel (implemented; CI verified)
 
 Implemented in the current development branch:
 
@@ -25,15 +25,29 @@ Implemented in the current development branch:
 
 Explicitly not included: physical models, numerical integration, persistence, content hashing, or proof that independently supplied model functions obey the deterministic/purity contract.
 
-Exit condition: the GitHub Actions workflow must pass typecheck, production build, and tests on this branch; then the kernel contracts and test coverage must receive review. Do not mark Phase 1 complete solely because the runtime interface exists or because a workflow has merely been created.
-## Phase 2 — Mathematics, time, and coordinate foundations
+Exit condition: satisfied for the current implementation by the successful GitHub Actions run (strict typecheck, production build, and 7 passing kernel tests). The runtime remains an in-memory, single-process kernel and does not claim crash recovery or scientific model correctness.
+## Phase 2 — Mathematics, time, and coordinate foundations (implementation in progress)
 
-- implement and test immutable vector/matrix/quaternion operations;
-- define time scales, epochs, and required Earth/body reference data;
-- implement explicitly scoped frame transforms and reference cases;
-- establish precision and numerical-stability conventions.
+Implemented on the current development branch:
 
-Exit condition: transformations have documented assumptions and independent reference-data verification.
+- immutable Float64 vector operations: construction, addition/subtraction, scaling, dot/cross products, stable magnitude, and normalization;
+- immutable row-major 3×3 matrix operations: transpose, matrix/vector and matrix/matrix products, determinant, and scaled inversion with caller-supplied relative determinant tolerance;
+- scalar-last Hamilton quaternion normalization, multiplication, conjugation, right-handed active vector rotation, axis-angle and Z-Y-X yaw-pitch-roll construction, and rotation-matrix conversion;
+- strict calendar epoch validation and elapsed SI-second arithmetic/comparison for UTC, TAI, TT, and TDB labels, without implying conversion between standards;
+- explicitly scoped rigid transform construction, position/direction application, composition, and inversion at a matching time instant;
+- reference-case, degeneracy, conditioning-threshold, frame-mismatch, and epoch-mismatch tests.
+
+Still required before Phase 2 can be declared complete:
+
+- source- and version-controlled time-scale support, including a properly maintained leap-second table and validated UTC/TAI/TT/TDB conversion policy;
+- Earth/body orientation and frame realization data with declared validity ranges and uncertainty;
+- independent reference-data comparisons for the selected terrestrial/inertial/local frames (for example, once IERS conventions and appropriate EOP datasets are selected);
+- full kinematic frame transforms including source-origin translational velocity before velocity conversion is exposed;
+- CI confirmation for all Phase 2 tests and review of numerical error cases.
+
+The current algebraic tests are verification of the implemented mathematical operations, not validation of geodesy, Earth orientation, ephemerides, or a physical flight model.
+
+Exit condition: all required frame/time reference cases must pass with documented sources, conventions, tolerances, uncertainty, and validity intervals.
 
 ## Phase 3 — Numerical integration and events
 
