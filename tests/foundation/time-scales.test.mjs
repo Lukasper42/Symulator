@@ -61,7 +61,9 @@ test("elapsed SI seconds cross a leap second without collapsing UTC time", () =>
 });
 
 test("time conversion refuses dates outside versioned UTC and TDB coverage", () => {
+  const atExclusiveBoundary = instant("2027-01-01T00:00:00Z", "UTC");
   const postCoverage = instant("2027-01-02T00:00:00Z", "UTC");
+  assert.equal(convertTimeInstant(atExclusiveBoundary, "TAI").ok, false);
   assert.equal(convertTimeInstant(postCoverage, "TAI").ok, false);
 
   const preLeapEra = instant("1971-12-31T23:59:59Z", "UTC");

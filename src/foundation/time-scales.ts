@@ -152,8 +152,8 @@ function epochToTai(epoch: Epoch): Result<SplitSeconds, DomainError> {
     if (offset === undefined) {
       return err(error("time.invalid-instant", "UTC conversion is outside the versioned IERS leap-second table coverage."));
     }
-    if (calendar.date === "2027-01-01" && (calendar.hour !== 0 || calendar.minute !== 0 || calendar.second !== 0 || calendar.fraction !== 0)) {
-      return err(error("time.invalid-instant", "The leap-second table is confirmed only through 2027-01-01T00:00:00Z; refresh Bulletin C before later UTC conversions."));
+    if (calendar.date >= "2027-01-01") {
+      return err(error("time.invalid-instant", "The IERS leap-second table validity interval is exclusive at 2027-01-01T00:00:00Z; refresh Bulletin C before converting this or any later UTC instant."));
     }
     return ok(addSplit(
       { day: daysFromCivil(calendar.year, calendar.month, calendar.day), second: 0 },

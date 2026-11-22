@@ -187,6 +187,25 @@ test("IERS EOP can be resolved for an explicit UTC instant with provenance retai
   assert.equal(resolved.datasetVersion, "test-60000-to-60001");
 });
 
+
+test("CIRS to ITRS Earth rotation agrees with an independent SOFA ERA00 reference", () => {
+  const sample = {
+    ...record(54388, 0, 0, 0, 0, 0),
+    datasetVersion: "sofa-era00-reference",
+    datasetSeries: "SOFA iauEra00 reference case",
+    interpolation: "exact",
+    sigmaPolicy: "maximum-of-bracketing-records",
+    timeScaleConversionUncertaintySeconds: 0,
+  };
+  const matrix = value(celestialIntermediateToTerrestrialMatrix(sample));
+  const referenceEra = 0.40228372400281165;
+  close(matrix.m11, Math.cos(referenceEra), 1e-12);
+  close(matrix.m12, Math.sin(referenceEra), 1e-12);
+  close(matrix.m21, -Math.sin(referenceEra), 1e-12);
+  close(matrix.m22, Math.cos(referenceEra), 1e-12);
+  close(matrix.m33, 1, 1e-14);
+});
+
 test("CIRS to ITRS matrix uses the IERS Earth rotation angle and polar-motion chain", () => {
   const sample = {
     ...record(51544.5, 0, 0, 0, 0, 0),

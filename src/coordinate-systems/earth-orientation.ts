@@ -5,8 +5,7 @@ import type { Matrix3 } from "../mathematics/index.js";
 import { toModifiedJulianDateUtc } from "../foundation/index.js";
 
 const ARCSECONDS_TO_RADIANS = Math.PI / (180 * 3_600);
-const JULIAN_DATE_MJD_OFFSET = 2_400_000.5;
-const J2000_JULIAN_DATE = 2_451_545;
+const J2000_MJD_UTC = 51_544.5;
 const DAYS_PER_JULIAN_CENTURY = 36_525;
 
 export interface IersEopRecord {
@@ -284,14 +283,14 @@ export function celestialIntermediateToTerrestrialMatrix(
   sample: EarthOrientationSample,
 ): Result<Matrix3<number>, DomainError> {
   if (!finiteRecord(sample)) return err(dataError("Earth-orientation sample contains invalid values."));
-  const ut1JulianDate = sample.mjdUtc + JULIAN_DATE_MJD_OFFSET +
+  // Keep UT1 as an MJD day offset rather than forming a large single JD,
+  // following the precision-preserving two-part date guidance in SOFA iauEra00.
+  const daysSinceJ2000 = (sample.mjdUtc - J2000_MJD_UTC) +
     sample.ut1MinusUtcSeconds / 86_400;
-  const turns = 0.7790572732640 +
-    1.00273781191135448 * (ut1JulianDate - J2000_JULIAN_DATE);
+  const turns = 0.7790572732640 + 1.00273781191135448 * daysSinceJ2000;
   const fractionalTurn = turns - Math.floor(turns);
   const earthRotationAngle = 2 * Math.PI * fractionalTurn;
-  const centuriesSinceJ2000 = (ut1JulianDate - J2000_JULIAN_DATE) /
-    DAYS_PER_JULIAN_CENTURY;
+  const centuriesSinceJ2000 = daysSinceJ2000 / DAYS_PER_JULIAN_CENTURY;
   const tIOlocator = -47e-6 * ARCSECONDS_TO_RADIANS * centuriesSinceJ2000;
   const xPole = sample.xPoleArcseconds * ARCSECONDS_TO_RADIANS;
   const yPole = sample.yPoleArcseconds * ARCSECONDS_TO_RADIANS;
