@@ -6,7 +6,7 @@ This is a modular TypeScript foundation for a civil-aerospace simulator. It is o
 
 The scaffold separates domain contracts from outer adapters so that simulation work can proceed independently of a UI, renderer, storage provider, or telemetry transport.
 
-The repository now contains implementations of the deterministic runtime, selected mathematics/time/frame operations, a generic non-stiff numerical integrator, and first independent Phase 4 physical components (COESA 1976 atmosphere, Newtonian point-mass gravity, ideal fixed-nozzle thrust, quadratic drag, and serial-stage mass accounting). It is **not yet** an end-to-end rocket flight simulator: coupled six-degree-of-freedom equations, attitude/thrust-vector transformations, Earth-rotation-aware air-relative velocity, event-driven cutoff/staging, GNC, and independently validated integrated trajectories are still absent.
+The repository now contains the deterministic runtime, selected mathematics/time/frame operations, a generic non-stiff numerical integrator, and initial Phase 4 physical components (COESA 1976 atmosphere, Newtonian point-mass gravity, ideal fixed-nozzle thrust, quadratic drag, and serial-stage mass accounting). A separate `flight-dynamics` composition module couples these components into a limited one-dimensional radial ascent ODE with root-located propellant-depletion and ground-impact stop events. It is **not yet** a 3D or six-degree-of-freedom rocket flight simulator: attitude/thrust-vector transformation, Earth-rotation-aware air-relative velocity, rotational dynamics, GNC, physical stage separation, and independently validated 3D trajectories are still absent.
 
 ## Layering
 
@@ -39,6 +39,7 @@ The diagram expresses allowed dependency direction, not runtime behavior. It doe
 | `coordinate-systems` | Named reference frames, epochs, poses, and coordinate-transform contracts | `foundation`, `mathematics` |
 | `numerical-integration` | Generic state/derivative and integrator contracts; tolerance and step-policy types | `foundation`, `mathematics` |
 | `vehicle-models` | Vehicle definition, mass-property, and state contracts | `foundation`, `mathematics`, `coordinate-systems` |
+| `flight-dynamics` | Coupled vehicle/environment equations and integration orchestration | `foundation`, `mathematics`, `coordinate-systems`, `vehicle-models`, `atmospheric-models`, `physics-models`, `orbital-mechanics`, `numerical-integration` |
 | `atmospheric-models` | Atmospheric query and sampled-environment contracts | `foundation`, `mathematics`, `coordinate-systems` |
 | `physics-models` | Composable physical-model input/output and force/moment contribution contracts | lower domain contracts only; never `simulation-core` |
 | `orbital-mechanics` | Orbit-state and gravitational-model contracts | `foundation`, `mathematics`, `coordinate-systems` |
@@ -51,6 +52,14 @@ The diagram expresses allowed dependency direction, not runtime behavior. It doe
 | `testing` | Scenario fixtures, reference-dataset, and contract-case types | public APIs only; no production module may depend on it |
 
 `atmospheric-models` is intentionally independent of `physics-models`: a physical model may consume an atmospheric sample, but the atmosphere module must not know which force model uses it.
+
+## Phase 4 flight-dynamics composition boundary
+
+The `flight-dynamics` module is an upper-level composition of lower-level, independently testable physical models and the numerical integrator. It is intentionally separate from `vehicle-models`, which owns vehicle definitions and mass state, and from `simulation-core`, which owns deterministic orchestration rather than physical equations.
+
+The first exported scenario function, `simulateVerticalRocketFlight`, integrates the state `[altitude, radial velocity, remaining propellant mass]`. At each ODE stage it samples the bounded COESA atmosphere, evaluates point-mass gravity, computes fixed-nozzle engine thrust and quadratic drag, then forms radial acceleration and propellant mass rate. It stops at the earliest detected propellant-depletion or ground-impact event.
+
+The model assumes outward radial thrust, zero wind, a non-rotating radial frame and one-dimensional motion. Ground-root bracketing uses sea-level environment/radius only for numerical trial states slightly below the datum; the published solution stops at the root. The atmosphere's upper validity limit remains a hard failure. This module is a coupling/verification bridge, not 3D/6-DOF flight dynamics.
 
 ## Dependency rules
 
