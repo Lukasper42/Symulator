@@ -199,10 +199,13 @@ test("CIRS to ITRS Earth rotation agrees with an independent SOFA ERA00 referenc
   };
   const matrix = value(celestialIntermediateToTerrestrialMatrix(sample));
   const referenceEra = 0.40228372400281165;
-  close(matrix.m11, Math.cos(referenceEra), 1e-12);
-  close(matrix.m12, Math.sin(referenceEra), 1e-12);
-  close(matrix.m21, -Math.sin(referenceEra), 1e-12);
-  close(matrix.m22, Math.cos(referenceEra), 1e-12);
+  const sPrime = -47e-6 * Math.PI / (180 * 3_600) *
+    (54388 - 51_544.5) / 36_525;
+  const expectedCirsToItrsAngle = referenceEra + sPrime;
+  close(matrix.m11, Math.cos(expectedCirsToItrsAngle), 1e-12);
+  close(matrix.m12, Math.sin(expectedCirsToItrsAngle), 1e-12);
+  close(matrix.m21, -Math.sin(expectedCirsToItrsAngle), 1e-12);
+  close(matrix.m22, Math.cos(expectedCirsToItrsAngle), 1e-12);
   close(matrix.m33, 1, 1e-14);
 });
 
