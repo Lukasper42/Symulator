@@ -23,11 +23,12 @@ Included on the development branch:
 - fixed-nozzle ideal rocket-engine thrust including the exit-pressure/ambient-pressure area correction and throttle-dependent propellant flow;
 - quadratic aerodynamic drag with explicit relative-air velocity/reference frame, dynamic pressure and optional Mach number;
 - immutable serial-stage mass state, propellant consumption accounting, dry-mass jettison, and explicit spent-stage separation;
+- an initial one-dimensional radial rocket-ascent simulation coupling atmosphere, point-mass gravity, ideal thrust, drag, variable mass, and root-located fuel-depletion/ground-impact stop events through Dormand–Prince 5(4);
 - built-in Node.js reference/contract tests and GitHub Actions typecheck/build/test verification.
 
 Not implemented or not claimed:
 
-- a fully coupled rocket flight model, six-degree-of-freedom rigid-body dynamics, attitude propagation, thrust-vector direction, guidance/navigation/control, or automatic vehicle staging/cutoff/impact handlers;
+- 3D or six-degree-of-freedom rigid-body flight dynamics, attitude propagation, thrust-vector direction, guidance/navigation/control, and physical stage-separation/cutoff control. Only the limited 1D radial verification model has ground-impact and propellant-depletion stop events;
 - weather assimilation, wind fields, humidity, atmospheric composition/chemistry, atmospheric propagation above the stated COESA envelope, or a time-varying planetary atmosphere;
 - non-spherical/harmonic, multi-body, third-body, rotating-frame or ephemeris-based gravity;
 - chamber/nozzle performance maps, variable geometry, combustion transients, thermal behavior, combustion stability, flow separation or validated engine maps;
@@ -139,7 +140,9 @@ The Phase 4 modules expose executable component models, each with explicit SI in
 
 These functions are unit-tested against selected analytic and published reference values. Their separate tests do not prove an integrated launch trajectory. In particular, no common 3D flight-state derivative yet rotates thrust into an inertial frame, accounts for Earth rotation when computing air-relative velocity, sums all forces into translational/rotational equations, or drives staging/cutoff events through the integrator.
 
-The next Phase 4 work is to define and verify the coupled flight-state equations and frame transformations, then add thrust direction/attitude, continuous propellant depletion, event-driven cutoff/separation and independent trajectory comparisons. Until those exist, do not treat this repository as a working launch simulator or a tool for flight decisions.
+The vertical model is a one-dimensional radial verification case. Its thrust is always radial, its atmosphere assumes zero wind, and it does not rotate Earth or transform between body/inertial frames. It is useful for verifying force/mass/integration coupling, but is not a 3D launch simulation.
+
+The next Phase 4 work is to extend this baseline to frame-consistent 3D/6-DOF equations, attitude/thrust-vector coupling, rotating-Earth/air-relative velocity, validated engine/aerodynamic data, and physical engine cutoff/stage-separation events with independent trajectory comparisons. Until those exist, do not treat this repository as a complete launch simulator or a tool for flight decisions.
 
 ## Important limits
 
@@ -149,6 +152,7 @@ The deterministic kernel and integrator require supplied model functions to be p
 
     src/
       foundation/              SI units, constants, identifiers, result/error conventions
+      flight-dynamics/         Coupled radial rocket ascent ODE and physical stop events
       mathematics/             Shared vector, matrix, and quaternion definitions
       coordinate-systems/      Reference-frame and transform contracts
       numerical-integration/   NumericalIntegrator and state-derivative contracts
@@ -168,6 +172,7 @@ The deterministic kernel and integrator require supplied model functions to be p
       orbital-mechanics/         Point-mass gravity reference tests
       physics-models/             Propulsion and aerodynamic drag tests
       vehicle-models/             Staged vehicle mass-accounting tests
+      flight-dynamics/             Coupled vertical rocket ascent tests
       simulation-core/            Deterministic runtime contract tests
     .github/workflows/          Typecheck, build, and test verification
 
