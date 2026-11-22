@@ -42,7 +42,7 @@ The diagram expresses allowed dependency direction, not runtime behavior. It doe
 | `atmospheric-models` | Atmospheric query and sampled-environment contracts | `foundation`, `mathematics`, `coordinate-systems` |
 | `physics-models` | Composable physical-model input/output and force/moment contribution contracts | lower domain contracts only; never `simulation-core` |
 | `orbital-mechanics` | Orbit-state and gravitational-model contracts | `foundation`, `mathematics`, `coordinate-systems` |
-| `simulation-core` | Scenario, model-descriptor, snapshot, execution, and lifecycle contracts | `foundation`, `vehicle-models`; future runtime implementations may consume other public domain contracts |
+| `simulation-core` | Scenario, model, event, immutable snapshot, run lifecycle, and deterministic orchestration runtime | `foundation`, `vehicle-models`; runtime implementations remain independent of application and adapter modules |
 | `telemetry` | Immutable sample, frame, series, and sink contracts | `foundation`, `mathematics`, read-only core snapshots |
 | `visualization-3d` | Renderer-agnostic scene/frame/data-adapter contracts | `foundation`, `mathematics`, `coordinate-systems`, telemetry/view contracts; never a concrete renderer |
 | `configuration` | Versioned simulation/configuration document contracts and validation reporting types | `foundation` |
@@ -103,6 +103,20 @@ The scaffold defines contracts rather than algorithms. Future implementations pl
 | `ConfigurationRepository` / `ConfigurationSource` | Local files, browser storage, databases, APIs, migrations, and validation adapters |
 
 New implementations must state their supported frames, SI inputs/outputs, numerical assumptions, determinism guarantees, and error behavior in their module documentation.
+
+## Deterministic runtime behavior (Phase 1)
+
+The current kernel is an orchestration engine, not a physical simulator or numerical integrator. It accepts a fixed set of synchronous model functions and applies them sequentially to immutable state. Each model declares a stable ID, version, role, and optional dependencies. Registration rejects duplicate IDs, missing dependencies, self-dependencies, and cycles. A topological sort with lexical tie-breaking produces the execution order independent of the order in which models were supplied.
+
+A model receives the current state, start/end instants, elapsed SI duration, scenario, and its optional JSON configuration. It returns a new state while retaining the current state timestamp. The kernel alone advances the state and vehicle timestamps after all models have completed an interval. Models must not perform I/O, read wall-clock time, use ambient randomness, mutate supplied inputs, or retain hidden mutable simulation state.
+
+Events have caller-supplied unique IDs, a type, an explicit epoch/time instant, and optional JSON payload. Events are ordered by elapsed time and then event ID. The runtime splits an advance at each due event instant; subscribed handlers execute in model dependency order. Scheduling an event without a registered handler, outside the run interval, or in a different epoch is rejected.
+
+Each successful advance publishes one immutable snapshot with a monotonically increasing sequence, even when the interval contains multiple event boundaries. Run metadata records the kernel version, end instant, model execution order and declared versions, successful advance count, and pending/processed event IDs. A caller supplies run IDs and model version strings; the kernel does not invent time or random identifiers.
+
+Scenario, state, and event data must be plain finite data graphs. The runtime clones and freezes these values before exposing them to models or callers. A model error or thrown exception aborts the advance without publishing a partial state; the previously committed snapshot remains available. This is an in-memory lifecycle only: persistence, crash recovery, cross-process replay, content hashing, and cryptographic provenance are not implemented.
+
+Time is elapsed SI seconds represented by JavaScript binary64 values relative to an explicit epoch/time standard. Event comparisons use the exact stored numeric values; no implicit tolerance is introduced. The deterministic contract is not proof that a model closure is pure or that its outputs are scientifically valid. Those properties require model-specific review and verification.
 
 ## Constants and configuration
 
