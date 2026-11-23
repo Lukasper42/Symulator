@@ -3,7 +3,7 @@
 ## 2026-11-23 — fixed-attitude quaternion PD regulator
 
 **Base commit:** `320b435b48148081f056409cd943dec7c693e5bc`  
-**Implementation:** pending CI verification.
+**Implementation commit:** `a02e5e13ec2e1dbe3bdbfcc7f81c935646c07130`
 
 ### Implemented
 - Added the public `guidance-control` module and package export.
@@ -29,4 +29,8 @@ The implemented law is a deliberately narrower fixed-reference computed-torque P
 
 ### Verification
 - Local typecheck/build/tests: not run in this GitHub-API-only execution environment.
-- GitHub Actions: pending for the implementation commit.
+- Push CI for implementation commit `a02e5e13ec2e1dbe3bdbfcc7f81c935646c07130`: [run 45195703317](https://github.com/Lukasper42/Symulator/actions/runs/45195703317) succeeded.
+- Pull-request CI for the same commit: [run 45195715867](https://github.com/Lukasper42/Symulator/actions/runs/45195715867) succeeded.
+- Both workflows ran `npm run verify`: strict TypeScript typecheck, production build and complete Node suite — **123 passed, 0 failed**.
+- The first implementation attempt exposed one incorrect expected torque value in a new unit test (not a production-code failure); the expected value was corrected in commit `5282d24a75f2717512ec32f4dc81cd2944043798`. A separate six-DOF closed-loop coupling test was then added in the implementation commit above.
+- The successful CI tests establish software-level contract/reference behavior only; they do not establish controller stability for arbitrary vehicles or operating envelopes.
