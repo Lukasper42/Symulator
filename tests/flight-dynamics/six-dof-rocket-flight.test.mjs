@@ -262,6 +262,37 @@ test("six-DOF point-mass trajectory matches the independent circular-orbit solut
   close(run.finalAltitude, 80_000, 0.05);
 });
 
+test("six-DOF propagation applies the optional quaternion PD attitude regulator", async () => {
+  const desiredAttitude = value(quaternionFromAxisAngle(
+    { x: 0, y: 0, z: 1 },
+    si.radians(0.1),
+  ));
+  const base = problem();
+  const p = problem({
+    endAt: Object.freeze({ epoch, elapsed: si.seconds(0.5) }),
+    configuration: {
+      ...base.configuration,
+      attitudeRegulationController: {
+        desiredAttitudeBodyToInertial: desiredAttitude,
+        settings: {
+          proportionalGainPerSecondSquared: { x: 4, y: 4, z: 4 },
+          derivativeGainPerSecond: { x: 4, y: 4, z: 4 },
+          maximumMomentBody: {
+            x: si.newtonMeters(200),
+            y: si.newtonMeters(200),
+            z: si.newtonMeters(200),
+          },
+        },
+      },
+    },
+  });
+  const run = value(await simulateSixDofRocketFlight(p, settings()));
+  assert.equal(run.integration.status, "completed");
+  assert.ok(run.finalAttitudeBodyToInertial.z > 0);
+  assert.ok(run.finalAttitudeBodyToInertial.z < desiredAttitude.z);
+  assert.ok(run.finalAngularVelocityBody.z > 0);
+});
+
 test("six-DOF model rejects a non-positive-definite inertia tensor", async () => {
   const base = problem();
   const p = problem({
