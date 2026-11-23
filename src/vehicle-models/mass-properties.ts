@@ -50,7 +50,7 @@ function tensorEntries(tensor: InertiaTensor): readonly number[] {
  * absolute thresholds. A 1e-12 dimensionless tolerance accommodates Float64
  * round-off at the PSD boundary; it is not a physical uncertainty estimate.
  */
-function isSymmetricPositiveSemidefinite(tensor: InertiaTensor): boolean {
+function isPhysicallyRealizableInertiaTensor(tensor: InertiaTensor): boolean {
   if (tensor === null || typeof tensor !== "object") return false;
   const values = tensorEntries(tensor);
   if (!values.every(Number.isFinite)) return false;
