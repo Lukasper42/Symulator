@@ -7,3 +7,12 @@ export type {
   AttitudeRegulationControllerSettings,
   AttitudeRegulationControllerTarget,
 } from "./attitude-regulation-controller.js";
+export {
+  evaluateTvcGimbalActuator,
+} from "./tvc-gimbal-actuator.js";
+export type {
+  TvcGimbalActuatorInput,
+  TvcGimbalActuatorOutput,
+  TvcGimbalActuatorParameters,
+  TvcGimbalAngles,
+} from "./tvc-gimbal-actuator.js";
