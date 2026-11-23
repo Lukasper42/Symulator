@@ -80,11 +80,11 @@ test("rejects missing, non-finite and non-positive actuator parameters", () => {
     parameters: {
       maximumDeflection: si.radians(0.4),
       maximumRate: si.radiansPerSecond(0.5),
-      timeConstant: si.seconds(Number.NaN),
+      timeConstant: Number.NaN,
     },
   })).ok, false);
   assert.equal(evaluateTvcGimbalActuator(input({
-    actualAngles: { pitch: si.radians(Number.POSITIVE_INFINITY), yaw: si.radians(0) },
+    actualAngles: { pitch: Number.POSITIVE_INFINITY, yaw: si.radians(0) },
   })).ok, false);
 });
 
