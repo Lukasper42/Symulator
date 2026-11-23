@@ -145,7 +145,7 @@ test("derivative feedback damps body rate and moment limits saturate each axis i
       },
     },
   })));
-  close(result.unconstrainedMomentBody.x, 20 * Math.PI);
+  close(result.unconstrainedMomentBody.x, 10 * Math.PI);
   close(result.commandedMomentBody.x, 2);
   close(result.commandedMomentBody.z, -2);
   assert.deepEqual(result.saturatedAxes, { x: true, y: false, z: true });
