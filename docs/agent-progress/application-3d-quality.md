@@ -55,3 +55,41 @@ The next eligible vertical step is to define and test a versioned, caller-suppli
 - Local format, typecheck, build and test commands were not run in this session.
 - No new browser, renderer, persistence, performance or physics-reference test was run.
 - No external scientific reference values were used or introduced.
+
+
+## 2026-11-23 — Versioned Earth mission configuration boundary
+
+### Implemented
+
+- Added \`validateMissionConfiguration\` and public schema version 1 under \`src/configuration\`.
+- The validator converts caller-supplied IDs, explicit epoch/time standard and elapsed interval, Earth inertial-frame definition, vehicle initial state, mass/inertia, engine, gravity, aerodynamic/environment parameters and complete Dormand–Prince settings into immutable branded SI values.
+- Restricted this schema version to the existing Earth COESA 1976 atmosphere and its exact declared reference-radius datum; required an explicit positive +Z atmosphere-spin vector, explicit wind vector and an X-axis frame reference.
+- Required HTTPS provenance references for the frame, vehicle, initial state, propulsion and gravity. The atmosphere source/version are inherited from the existing COESA model constant.
+- Validated the initial engine operating point at the configured initial altitude; rejected invalid mass sums, unsupported initial atmosphere altitudes, malformed solver bounds, and inertia tensors that are not positive-definite with a positive-semidefinite second-moment matrix.
+- Made controller disablement explicit with \`attitudeRegulationController: null\`; non-unit quaternions are normalized with a returned warning. The document must declare \`uncertaintyModel: "not-propagated"\`.
+- Added configuration boundary tests and updated ARCHITECTURE.md, DEVELOPMENT.md and ROADMAP.md.
+
+### Scope and limitations
+
+- Schema v1 is Earth-only and single-burn. It does not describe staged mission sequencing, arbitrary planetary environments or a general-purpose mission editor.
+- The validator checks the initial atmosphere sample only. It cannot guarantee that the complete trajectory remains within the COESA validity envelope; the solver can still fail if a later state leaves that model's range.
+- Source URIs are validated as HTTPS metadata, not fetched or authenticated. Vehicle, engine and gravity parameter correctness remains the caller's responsibility.
+- The schema records that uncertainty is not propagated; it does not provide an uncertainty estimate.
+- This is a configuration boundary, not yet a runnable host: no mapping into the deterministic runtime, durable persistence adapter, CLI/browser UI, 3D renderer or end-to-end user flow was added.
+
+### Verification
+
+- Implementation commit: \`b13f7ed2d3a1da374a5971bc83271a10161ec739\`.
+- GitHub push CI: [run 45256114128](https://github.com/Lukasper42/Symulator/actions/runs/45256114128) — succeeded.
+- GitHub pull-request CI: [run 45256123487](https://github.com/Lukasper42/Symulator/actions/runs/45256123487) — succeeded.
+- The configured \`npm run verify\` workflow completed strict TypeScript checking, production build and the Node.js suite: **146 passed, 0 failed**.
+- Local format/typecheck/build/tests were not run in this session. Browser, renderer, persistence, performance and end-to-end tests were not run.
+
+### Sources
+
+- Reused the existing \`US_STANDARD_ATMOSPHERE_1976\` model metadata and NASA NTRS source: https://ntrs.nasa.gov/api/citations/20050207438/downloads/20050207438.pdf
+- No new numerical reference values or physical-model accuracy claims were introduced. Gravity, propulsion and vehicle parameters remain explicit caller inputs with required source references.
+
+### Next open step
+
+Implement a headless application adapter that maps the validated configuration to \`createPointMassGravityModel\` and \`simulateSixDofRocketFlight\`, preserves the explicit run/epoch/frame/model provenance, and produces telemetry from the returned integration states. Keep this as an outer application use case; do not force the asynchronous ODE solver into the deterministic kernel's synchronous \`SimulationModel\` contract without a separately justified design.
