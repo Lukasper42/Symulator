@@ -34,3 +34,34 @@ The implemented law is a deliberately narrower fixed-reference computed-torque P
 - Both workflows ran `npm run verify`: strict TypeScript typecheck, production build and complete Node suite — **123 passed, 0 failed**.
 - The first implementation attempt exposed one incorrect expected torque value in a new unit test (not a production-code failure); the expected value was corrected in commit `5282d24a75f2717512ec32f4dc81cd2944043798`. A separate six-DOF closed-loop coupling test was then added in the implementation commit above.
 - The successful CI tests establish software-level contract/reference behavior only; they do not establish controller stability for arbitrary vehicles or operating envelopes.
+
+
+## 2026-11-23 — bounded two-axis TVC actuator-rate model
+
+**Base commit:** `634219025e1babce6c8d245ee32f437a67c3b489`  
+**Implementation commit:** `6ed909bb19c8d71646fd7592635dfb1ffe2e10d8`  
+**Test-fixture correction:** `acafb9a85ca6b2bcfd1f90e77c1aac13dbd4c5c9`
+
+### Implemented
+- Added `evaluateTvcGimbalActuator` to the public `guidance-control` module.
+- Defines two independent generalized gimbal coordinates: pitch about vehicle body Y and yaw about vehicle body Z.
+- Each axis uses the explicit continuous-time first-order rate law `rate = clamp((command - actual) / timeConstant, -maximumRate, +maximumRate)`.
+- Enforces symmetric mechanical travel and rate limits. At a travel stop, outward rate is zero; inward motion remains available.
+- Validates finite SI angles/rates/time constants and rejects actual or commanded angles outside declared travel rather than silently clamping.
+- Returns immutable angle derivatives. The integrating vehicle model owns actuator positions and integration state; the actuator function has no hidden state or side effects.
+
+### Flight-physics interface check and deliberate boundary
+The existing six-DOF model has a fixed configured body thrust axis and no gimbal-angle state, nozzle rotation sequence, engine/actuator geometry or actuator parameter data. Its engine model is a fixed-nozzle point model. The new API therefore supplies a real, testable actuator derivative law but is not yet wired to the rocket thrust vector. Connecting it now would require inventing vehicle-specific geometry and state that the repository does not define.
+
+### Verification
+- GitHub Actions push CI for `acafb9a85ca6b2bcfd1f90e77c1aac13dbd4c5c9`: [run 45220615992](https://github.com/Lukasper42/Symulator/actions/runs/45220615992) — succeeded.
+- GitHub Actions pull-request CI for the same commit: [run 45220631692](https://github.com/Lukasper42/Symulator/actions/runs/45220631692) — succeeded.
+- Both workflows executed `npm run verify`: strict TypeScript typecheck, production build, and complete Node suite — **130 passed, 0 failed**.
+- The initial implementation commit `6ed909bb19c8d71646fd7592635dfb1ffe2e10d8` had one failing test fixture: it called the SI constructor with NaN, which correctly throws before reaching the public actuator validation boundary. The fixture was corrected to pass raw invalid values to the boundary; production code did not require a change. The corrected commit above is the verified implementation state.
+- Local format/typecheck/build/test commands were not run; this execution used GitHub Actions as the verification environment.
+- No external actuator parameter values or physical reference data were used. This generic first-order model is not vehicle-identified and is not evidence of TVC performance or closed-loop stability.
+
+### Remaining integration requirements
+- Obtain authoritative vehicle-specific maximum deflection, maximum rate and response time constant.
+- Define the engine/nozzle gimbal rotation sequence, body-axis mapping and thrust application-point geometry.
+- Add actuator position to the integrated six-DOF state and verify thrust-vector/moment coupling against independent geometry cases before connecting the attitude controller.
