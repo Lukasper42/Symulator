@@ -7,6 +7,7 @@ import { validateMissionConfiguration } from "../../dist/configuration/index.js"
 const referenceRadius = Number(US_STANDARD_ATMOSPHERE_1976.earthReferenceRadius);
 
 function validDocument() {
+  // Synthetic vehicle, engine, spin and gravity values exercise the schema only; this is not a physical reference trajectory.
   return {
     id: "mission-config-01",
     kind: "mission",
@@ -40,7 +41,7 @@ function validDocument() {
         atmosphereAngularVelocityInertialRadiansPerSecond: {
           x: 0,
           y: 0,
-          z: 7.292115e-5,
+          z: 1e-4,
         },
         windVelocityInertialMetersPerSecond: { x: 0, y: 0, z: 0 },
       },
@@ -78,15 +79,15 @@ function validDocument() {
         massFlowRateKilogramsPerSecond: 1,
         exhaustVelocityMetersPerSecond: 3000,
         nozzleExitAreaSquareMeters: 0.01,
-        nozzleExitPressurePascals: 101325,
+        nozzleExitPressurePascals: Number(US_STANDARD_ATMOSPHERE_1976.seaLevelPressure),
       },
       gravity: {
         id: "earth-gravity",
         version: "earth-mu-v1",
         primaryBody: "earth",
         sourceUri: "https://example.invalid/gravity",
-        gravitationalParameterCubicMetersPerSecondSquared: 3.986004418e14,
-        minimumRadiusMeters: 6_300_000,
+        gravitationalParameterCubicMetersPerSecondSquared: 1,
+        minimumRadiusMeters: 1,
       },
       integrator: {
         absoluteTolerances: Array.from({ length: 14 }, () => 1e-6),
