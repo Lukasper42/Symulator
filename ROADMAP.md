@@ -199,3 +199,8 @@ Do not start a later phase solely because a directory or interface exists. Befor
 5. the proposed work remains within the platform's intended civil-aerospace scope.
 
 The highest-risk work is the validation of physical and numerical behavior, not the assembly of UI or visualization. Maintain that ordering as the project evolves.
+
+
+## Cross-phase vehicle mass-property foundation
+
+The vehicle-model layer now provides deterministic rigid-component mass-property aggregation using the centre-of-mass definition and parallel-axis theorem. This supports explicit vehicle component geometry and intrinsic inertia data. It does **not** complete the variable-mass 6-DOF roadmap item: propellant distribution, moving-centre-of-mass equations, and exhaust angular-momentum flux remain unimplemented and must be derived and independently validated before coupling changing mass properties into flight propagation.

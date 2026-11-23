@@ -177,3 +177,12 @@ Use `createSimulationApplication` from the public application barrel to compose 
 A successful application operation returns the committed `run` and independent output statuses. Inspect each status: `not-configured` means no port was selected, `published` means the adapter accepted the frame, and `failed` carries the adapter/projection error. Output delivery occurs after the runtime commits. Do not retry a simulation advance merely because a renderer or telemetry sink failed; retry or reconcile the failed output using the same committed run/snapshot.
 
 Projection functions must be deterministic, side-effect-free and based only on explicit run data. Do not synthesize attitude, frame, position, units or telemetry values when the source state does not provide them. The current increment is not a concrete web/desktop UI and does not supply durable persistence.
+
+
+## Rigid-component mass-property aggregation
+
+Use `computeAggregateMassProperties` from the public `vehicle-models` API when a vehicle definition consists of rigid components in one body frame. Component positions are relative to the vehicle reference origin; each intrinsic inertia tensor is about that component's own centre of mass and expressed in the same axes. The aggregate tensor is returned about the aggregate centre of mass using the parallel-axis theorem. IDs are unique and determine the fixed accumulation order.
+
+Each component must have positive finite mass, finite position, and a symmetric positive-semidefinite intrinsic tensor. The PSD check uses a dimensionless 1e-12 Float64 boundary tolerance; this is a numerical acceptance tolerance, not a measured uncertainty. The result may be positive semidefinite (for example, ideal point-mass test components) and is not guaranteed invertible for rigid-body propagation.
+
+This utility is not yet coupled to `simulateSixDofRocketFlight`. Correct variable-mass rotational dynamics require a consistent moving centre-of-mass/reference-origin treatment and exhaust angular-momentum flux, not merely replacing the constant tensor with a mass-dependent tensor in Euler's equation.

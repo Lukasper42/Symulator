@@ -6,6 +6,12 @@ export type {
   VehicleState,
 } from "./contracts.js";
 export {
+  computeAggregateMassProperties,
+} from "./mass-properties.js";
+export type {
+  RigidMassComponent,
+} from "./mass-properties.js";
+export {
   consumeActiveStagePropellant,
   createRocketVehicleMassState,
   getRocketVehicleTotalMass,

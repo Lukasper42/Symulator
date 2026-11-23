@@ -238,3 +238,10 @@ The application module is an outer composition boundary. `createSimulationApplic
 The runtime operation completes before output delivery begins. The application outcome therefore contains the committed run plus an independent delivery status for telemetry and visualization. If an output adapter fails, the run remains committed and the failure is returned in that output's status; the application does not claim that it rolled back state it cannot roll back. A runtime failure prevents output projection and publication. A headless host supplies only the runtime and receives `not-configured` output statuses.
 
 Projection functions must be deterministic for a given run, must not mutate it, and must not invent absent physical values. Visualization adapters must preserve the frame and simulation instant carried by the projected data. This increment provides orchestration only: it does not implement a browser/desktop UI, renderer, durable persistence provider, or complete mission editor.
+
+
+## Vehicle rigid-component mass properties
+
+`computeAggregateMassProperties` in `vehicle-models` aggregates immutable rigid components in a single declared vehicle body frame. Each component supplies positive mass, its centre-of-mass position relative to the vehicle reference origin, and its symmetric positive-semidefinite inertia tensor about its own centre of mass, expressed in the same body axes. The function returns total mass, aggregate centre of mass relative to the reference origin, and the aggregate inertia tensor about that centre using the parallel-axis theorem. Components are accumulated in stable ID order.
+
+This is a geometry/mass-property primitive, not a variable-mass flight equation. It does not model propellant distribution, slosh, flexible modes, changing centre-of-mass reference coordinates, or angular-momentum flux carried by exhaust. The existing 6-DOF solver still uses its configured constant inertia tensor for each burn. Do not wire the aggregate result into that solver as a time-varying tensor until the equations and state origin account consistently for moving mass properties and open-system momentum flux.
