@@ -39,7 +39,8 @@ The diagram expresses allowed dependency direction, not runtime behavior. It doe
 | `coordinate-systems` | Named reference frames, epochs, poses, and coordinate-transform contracts | `foundation`, `mathematics` |
 | `numerical-integration` | Generic state/derivative and integrator contracts; tolerance and step-policy types | `foundation`, `mathematics` |
 | `vehicle-models` | Vehicle definition, mass-property, and state contracts | `foundation`, `mathematics`, `coordinate-systems` |
-| `flight-dynamics` | Coupled vehicle/environment equations and integration orchestration | `foundation`, `mathematics`, `coordinate-systems`, `vehicle-models`, `atmospheric-models`, `physics-models`, `orbital-mechanics`, `numerical-integration` |
+| `guidance-control` | Stateless, frame-explicit guidance/control laws and attitude-regulation commands | `foundation`, `mathematics` |
+| `flight-dynamics` | Coupled vehicle/environment equations and integration orchestration | `foundation`, `mathematics`, `coordinate-systems`, `vehicle-models`, `atmospheric-models`, `physics-models`, `orbital-mechanics`, `numerical-integration`, `guidance-control` |
 | `atmospheric-models` | Atmospheric query and sampled-environment contracts | `foundation`, `mathematics`, `coordinate-systems` |
 | `physics-models` | Composable physical-model input/output and force/moment contribution contracts | lower domain contracts only; never `simulation-core` |
 | `orbital-mechanics` | Orbit-state and gravitational-model contracts | `foundation`, `mathematics`, `coordinate-systems` |
@@ -245,3 +246,12 @@ Projection functions must be deterministic for a given run, must not mutate it, 
 `computeAggregateMassProperties` in `vehicle-models` aggregates immutable rigid components in a single declared vehicle body frame. Each component supplies positive mass, its centre-of-mass position relative to the vehicle reference origin, and its symmetric physically realizable inertia tensor about its own centre of mass, expressed in the same body axes. The function returns total mass, aggregate centre of mass relative to the reference origin, and the aggregate inertia tensor about that centre using the parallel-axis theorem. Components are accumulated in stable ID order. Validation checks both inertia and associated second-moment positive semidefiniteness, enforcing the principal-moment triangle inequalities with a dimensionless Float64 tolerance. Validation checks both inertia and associated second-moment positive semidefiniteness, enforcing the principal-moment triangle inequalities with a dimensionless Float64 tolerance.
 
 This is a geometry/mass-property primitive, not a variable-mass flight equation. It does not model propellant distribution, slosh, flexible modes, changing centre-of-mass reference coordinates, or angular-momentum flux carried by exhaust. The existing 6-DOF solver still uses its configured constant inertia tensor for each burn. Do not wire the aggregate result into that solver as a time-varying tensor until the equations and state origin account consistently for moving mass properties and open-system momentum flux.
+
+
+## Initial GNC attitude-regulation boundary
+
+The `guidance-control` module contains a pure, stateless quaternion PD attitude-regulation calculation. It owns no sensor, navigation, actuator, wall-clock, or application dependencies. Its output is a body-frame moment command with explicit per-axis saturation status.
+
+The current reference law assumes a fixed desired attitude, zero desired angular rate, and a constant symmetric positive-definite body inertia tensor. It computes the shortest-arc relative quaternion in current body axes, applies diagonal proportional/derivative angular-acceleration feedback, and adds the rigid-body gyroscopic compensation term. `flight-dynamics` may evaluate this pure law from its current integrated attitude/rate and add the resulting ideal moment to the rotational equation.
+
+The coupling is deliberately limited: it applies the ideal moment directly at ODE derivative evaluation points. It does not represent discrete controller sampling, sensor latency/noise, actuator or thrust-vector-control dynamics, changing inertia, flexible modes, or a complete GNC architecture. Saturation and external moments mean the ideal computed-torque cancellation is not a proof of closed-loop stability. Future GNC work must introduce guidance references, navigation estimates, actuator models and closed-loop verification as separate, explicit components.

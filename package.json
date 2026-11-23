@@ -83,6 +83,10 @@
     "./mission-analysis": {
       "types": "./dist/mission-analysis/index.d.ts",
       "default": "./dist/mission-analysis/index.js"
+    },
+    "./guidance-control": {
+      "types": "./dist/guidance-control/index.d.ts",
+      "default": "./dist/guidance-control/index.js"
     }
   },
   "scripts": {

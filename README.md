@@ -148,6 +148,22 @@ The Phase 4 modules expose executable component models, each with explicit SI in
 
 These components are unit-tested against selected analytic and published reference values. The vertical model is a one-dimensional radial verification case. The six-degree-of-freedom model couples inertial translation, attitude, body angular rates, point-mass gravity, attitude-transformed thrust, rotating-atmosphere air-relative velocity, drag/lift and body moments. Both are bounded reference models: the six-DOF implementation assumes constant inertia during a burn, fixed scenario engine/aerodynamic inputs, dry/static standard atmosphere and one point-mass primary. The caller remains responsible for applying engine cutoff, staged-mass changes, separation impulses and restart after terminal events. No vehicle-specific validation or flight qualification is implied.
 
+## Initial quaternion attitude regulation (GNC baseline; incomplete)
+
+The public `guidance-control` module exports `evaluateAttitudeRegulationController`. It is a fixed-attitude, body-rate PD regulator for the constant-inertia rigid-body baseline:
+
+- current and desired attitudes use the repository's active, right-handed, scalar-last Hamilton quaternion convention, each mapping body axes into the named inertial frame;
+- the relative quaternion is `conjugate(q_current) ⊗ q_desired`; its logarithmic rotation vector is expressed in current body axes and canonicalized to the shortest arc;
+- the commanded angular acceleration is `alpha_cmd = Kp * attitude_error - Kd * body_rate`, with non-negative diagonal gains in s⁻² and s⁻¹;
+- the ideal body moment is `tau = I * alpha_cmd + omega × (I * omega)`, which compensates the rigid-body gyroscopic term for the declared constant inertia tensor before independent per-axis moment saturation;
+- the output reports both unconstrained and saturated moments plus the axes that reached their limits.
+
+The optional `attitudeRegulationController` property on `SixDofRocketFlightConfiguration` evaluates this law from the integrated attitude and body rate and adds its moment to the existing externally supplied body moment. The controller is a pure calculation at the ODE solver's derivative evaluation points; it is not a sampled flight computer.
+
+This is only an initial GNC control primitive. The desired attitude is fixed, inertia is constant, and the ideal moment is applied directly. No guidance law, navigation/estimator, sensor model, actuator/TVC geometry or dynamics, command delay, flexible-body model, disturbance rejection proof, gain-scheduling, or complete closed-loop stability guarantee is provided. Per-axis saturation can invalidate the unsaturated computed-torque cancellation; users must not interpret the reference controller as flight-qualified.
+
+The rigid-body equation and quaternion feedback/gyroscopic-decoupling structure are consistent with the established spacecraft attitude-control literature; see Wie, Weiss & Arapostathis, *Quaternion Feedback Regulator for Spacecraft Eigenaxis Rotations*, Journal of Guidance, Control, and Dynamics 12(3), 1989, DOI: https://doi.org/10.2514/3.20418, and Sanner, *Stable Adaptive Neurocontrollers for Spacecraft and Space Robots*, NASA N95-27385, Section 2: https://ntrs.nasa.gov/api/citations/19950020964/downloads/19950020964.pdf. These sources motivate the bounded baseline but do not validate this implementation or its gain choices.
+
 ## Important limits
 
 The deterministic kernel and integrator require supplied model functions to be pure and deterministic; the type system cannot prove that a callback avoids I/O, wall-clock reads, ambient randomness or hidden mutable state. The integrator uses JavaScript binary64 arithmetic; accuracy depends on the differential equation's smoothness, state scaling, requested tolerances and step policy. No physical accuracy claim or flight certification follows from generic analytic convergence tests.
@@ -157,6 +173,7 @@ The deterministic kernel and integrator require supplied model functions to be p
     src/
       foundation/              SI units, constants, identifiers, result/error conventions
       flight-dynamics/         Coupled 1D/6-DOF flight dynamics and stage-separation kinematics
+      guidance-control/        Quaternion attitude regulation and bounded body-moment commands
       mathematics/             Shared vector, matrix, and quaternion definitions
       coordinate-systems/      Reference-frame and transform contracts
       numerical-integration/   NumericalIntegrator and state-derivative contracts

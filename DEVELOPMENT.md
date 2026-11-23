@@ -186,3 +186,12 @@ Use `computeAggregateMassProperties` from the public `vehicle-models` API when a
 Each component must have positive finite mass, finite position, and a symmetric physically realizable intrinsic tensor. Validation checks positive semidefiniteness of both the inertia tensor and its associated second-moment matrix, thereby enforcing the principal-moment triangle inequalities. The normalized checks use a dimensionless 1e-12 Float64 boundary tolerance; this is a numerical acceptance tolerance, not a measured uncertainty. The result may be positive semidefinite (for example, ideal point-mass test components) and is not guaranteed invertible for rigid-body propagation.
 
 This utility is not yet coupled to `simulateSixDofRocketFlight`. Correct variable-mass rotational dynamics require a consistent moving centre-of-mass/reference-origin treatment and exhaust angular-momentum flux, not merely replacing the constant tensor with a mass-dependent tensor in Euler's equation.
+
+
+## Initial attitude regulation controller
+
+Use `evaluateAttitudeRegulationController` from the public `guidance-control` module for the fixed-attitude quaternion PD baseline. Supply the current and desired body-to-inertial Hamilton quaternions, body angular velocity, the constant body-frame inertia tensor, diagonal gains in s⁻² and s⁻¹, and positive per-axis moment limits in N·m.
+
+The controller returns the shortest-arc attitude error rotation vector in current body axes, the unconstrained computed-torque moment, the saturated moment, and per-axis saturation flags. The moment is `I * (Kp * error - Kd * omega) + omega × (I * omega)`. The optional `attitudeRegulationController` configuration on the six-DOF reference model evaluates this pure law at ODE derivative stages and adds its ideal moment to the external moment.
+
+Tests cover quaternion sign ambiguity, a known axis-angle target, gyroscopic cancellation for a diagonal rigid-body inertia, rate damping, per-axis saturation, invalid gains/inertia, and coupling into six-DOF propagation. Run `npm run verify`. This baseline has a fixed target and constant inertia; it has no navigation estimator, sampled control period, actuator/TVC dynamics, disturbance observer, or flight qualification.

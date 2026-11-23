@@ -204,3 +204,14 @@ The highest-risk work is the validation of physical and numerical behavior, not 
 ## Cross-phase vehicle mass-property foundation
 
 The vehicle-model layer now provides deterministic rigid-component mass-property aggregation using the centre-of-mass definition and parallel-axis theorem. It validates symmetric positive-semidefinite inertia and second-moment matrices, enforcing the principal-moment triangle inequalities. This supports explicit vehicle component geometry and intrinsic inertia data. It does **not** complete the variable-mass 6-DOF roadmap item: propellant distribution, moving-centre-of-mass equations, and exhaust angular-momentum flux remain unimplemented and must be derived and independently validated before coupling changing mass properties into flight propagation.
+
+
+## Cross-phase GNC foundation — fixed-attitude quaternion regulator (initial increment only)
+
+- Added a pure `guidance-control` module with a shortest-arc scalar-last Hamilton quaternion attitude error expressed in current body axes.
+- Added a constant-inertia computed-torque PD regulation law: `tau = I * (Kp * attitudeError - Kd * bodyRate) + omega × (I * omega)`.
+- Added finite-input, symmetric positive-definite inertia, non-negative gain and positive per-axis moment-limit validation; output includes unconstrained moment, saturated command and saturation flags.
+- Added an optional coupling to the six-DOF reference model. The pure controller is evaluated from the current integrated attitude/rate at ODE derivative stages and its ideal moment is added to the configured external body moment.
+- Tests cover a known 90-degree target, quaternion sign equivalence, gyroscopic compensation, rate damping, independent axis saturation, invalid inputs, and the six-DOF closed-loop path.
+
+This does **not** complete GNC. The current controller has a fixed attitude target, zero desired angular rate, constant inertia and ideal direct moment application. It does not include guidance trajectory generation, navigation/state estimation, discrete sample timing, sensor/actuator/TVC dynamics, command delays, flexible modes, failure handling or a system-level stability/robustness proof. Saturation can prevent exact gyroscopic cancellation. Gain selection is not certified and must be validated for each vehicle and operating envelope before any engineering use.

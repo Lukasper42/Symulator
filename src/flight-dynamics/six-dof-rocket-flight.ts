@@ -1,4 +1,6 @@
 import { err, ok, si } from "../foundation/index.js";
+import { evaluateAttitudeRegulationController } from "../guidance-control/index.js";
+import type { AttitudeRegulationControllerTarget } from "../guidance-control/index.js";
 import type {
   CelestialBodyId,
   DomainError,
@@ -96,8 +98,10 @@ export interface SixDofRocketFlightConfiguration {
   readonly liftNormalDirectionBody: Vector3<number>;
   /** Aerodynamic centre of pressure relative to centre of mass, body coordinates. */
   readonly aerodynamicCenterOfPressureBody: Vector3<Meters>;
-  /** Constant externally commanded body moment; no GNC law is implied. */
+  /** Additional constant external body moment, independent of the optional controller. */
   readonly controlMomentBody: Vector3<NewtonMeters>;
+  /** Optional fixed-attitude quaternion PD regulator; its ideal moment is applied directly. */
+  readonly attitudeRegulationController?: AttitudeRegulationControllerTarget;
   readonly gravity: PointMassGravityModel;
 }
 
@@ -186,8 +190,9 @@ function quaternionDerivative(
  * Atmosphere velocity is body spin cross inertial position plus the configured
  * uniform inertial wind. The engine and aerodynamic forces are rotated using
  * the integrated attitude; their application-point moments are summed in body
- * coordinates. Inertia is constant during one burn and the caller's external
- * control moment is prescribed; no GNC or automatic staging is implied.
+ * coordinates. Inertia is constant during one burn. An optional fixed-attitude
+ * quaternion PD regulator may supply a saturated ideal body moment; actuator
+ * dynamics and automatic staging are not implied.
  */
 export async function simulateSixDofRocketFlight(
   problem: SixDofRocketFlightProblem,
@@ -265,6 +270,9 @@ export async function simulateSixDofRocketFlight(
       "engine:" + c.engine.id + "@" + c.engine.version,
       "inertia:constant-body-tensor-v1",
       "atmosphere:COESA-1976",
+      c.attitudeRegulationController
+        ? "attitude-regulator:quaternion-computed-torque-pd-v1"
+        : "attitude-regulator:none",
     ].join("|"),
     evaluate(at: TimeInstant, state: readonly number[]) {
       if (state.length !== SIX_DOF_ROCKET_STATE_INDEX.dimension || !state.every(Number.isFinite)) {
@@ -299,6 +307,25 @@ export async function simulateSixDofRocketFlight(
       if (!attitude.ok) return attitude;
       const attitudeBodyToInertial = attitude.value;
       const attitudeInertialToBody = conjugateQuaternion(attitudeBodyToInertial);
+      let attitudeControllerMomentBody = Object.freeze({
+        x: si.newtonMeters(0),
+        y: si.newtonMeters(0),
+        z: si.newtonMeters(0),
+      });
+      if (c.attitudeRegulationController) {
+        const controller = evaluateAttitudeRegulationController({
+          currentAttitudeBodyToInertial: attitudeBodyToInertial,
+          currentAngularVelocityBody: Object.freeze({
+            x: si.radiansPerSecond(omega.x),
+            y: si.radiansPerSecond(omega.y),
+            z: si.radiansPerSecond(omega.z),
+          }),
+          inertiaTensorBody: c.inertiaTensorBody,
+          target: c.attitudeRegulationController,
+        });
+        if (!controller.ok) return controller;
+        attitudeControllerMomentBody = controller.value.commandedMomentBody;
+      }
       const mass = Number(c.dryMass) + Number(c.payloadMass) + propellantMass;
       if (!Number.isFinite(mass) || mass <= 0) {
         return err(invalid("Six-DOF vehicle mass must remain positive.", "simulation.invalid-state"));
@@ -400,11 +427,11 @@ export async function simulateSixDofRocketFlight(
       if (!gyroscopic.ok) return gyroscopic;
       const netMoment = {
         x: Number(thrustMomentBody.value.x) + Number(aerodynamicMomentBody.value.x) +
-          Number(c.controlMomentBody.x) - gyroscopic.value.x,
+          Number(c.controlMomentBody.x) + Number(attitudeControllerMomentBody.x) - gyroscopic.value.x,
         y: Number(thrustMomentBody.value.y) + Number(aerodynamicMomentBody.value.y) +
-          Number(c.controlMomentBody.y) - gyroscopic.value.y,
+          Number(c.controlMomentBody.y) + Number(attitudeControllerMomentBody.y) - gyroscopic.value.y,
         z: Number(thrustMomentBody.value.z) + Number(aerodynamicMomentBody.value.z) +
-          Number(c.controlMomentBody.z) - gyroscopic.value.z,
+          Number(c.controlMomentBody.z) + Number(attitudeControllerMomentBody.z) - gyroscopic.value.z,
       };
       const angularAcceleration = {
         x: inverseInertia.value.m11 * netMoment.x + inverseInertia.value.m12 * netMoment.y + inverseInertia.value.m13 * netMoment.z,
