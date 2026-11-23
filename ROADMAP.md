@@ -168,10 +168,12 @@ Exit condition: mission inputs, solver/model/data provenance, phase-boundary eve
 - `createSimulationApplication` composes the stable simulation runtime with optional telemetry and renderer-neutral visualization output ports;
 - host-supplied projection functions convert committed runs into telemetry frames and visualization frames without adding UI or renderer dependencies to the simulation core;
 - output delivery is reported independently from core run success. A telemetry or rendering failure is visible to the caller and is not misrepresented as a rollback of an already committed simulation state;
-- the composition root validates required adapters, captures the selected port methods, supports headless operation, and contains unexpected runtime/adapter exceptions at the application boundary.
+- the composition root validates required adapters, captures the selected port methods, supports headless operation, and contains unexpected runtime/adapter exceptions at the application boundary;
+- added `validateMissionConfiguration` and schema version 1 for an immutable, SI-only, Earth single-burn configuration boundary, including explicit epoch/frame/model/provenance inputs, inertia and solver validation, and an explicit not-propagated uncertainty declaration.
 
 ### Remaining Phase 6 work
 
+- implement the adapter from validated mission configuration to the deterministic runtime and six-DOF flight-dynamics use case, with committed telemetry projection;
 - implement a concrete CLI, web, or desktop host and a complete mission authoring/execution user path;
 - select and integrate a 3D renderer based on tested coordinate, precision and performance requirements;
 - provide durable, versioned configuration and telemetry persistence adapters;
