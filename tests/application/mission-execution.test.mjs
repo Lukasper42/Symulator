@@ -98,6 +98,7 @@ function missionDocument(overrides = {}) {
       maximumFactor: 5,
       eventTimeToleranceSeconds: 1e-9,
       maximumEventIterations: 64,
+      ...overrides.integrator,
     },
     attitudeRegulationController: null,
     uncertaintyModel: "not-propagated",
@@ -148,6 +149,11 @@ test("executes a validated mission and records only actual initial and final sta
 test("reports terminal propellant depletion at the located event time", async () => {
   const document = missionDocument({
     vehicle: { initialPropellantMassKilograms: 0.05 },
+    integrator: {
+      initialStepSeconds: 0.001,
+      minimumStepSeconds: 1e-8,
+      maximumStepSeconds: 0.001,
+    },
   });
   const result = await executeMissionConfiguration(document);
 
