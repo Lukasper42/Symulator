@@ -65,3 +65,46 @@ The existing six-DOF model has a fixed configured body thrust axis and no gimbal
 - Obtain authoritative vehicle-specific maximum deflection, maximum rate and response time constant.
 - Define the engine/nozzle gimbal rotation sequence, body-axis mapping and thrust application-point geometry.
 - Add actuator position to the integrated six-DOF state and verify thrust-vector/moment coupling against independent geometry cases before connecting the attitude controller.
+
+
+## 2026-11-24 — time-tagged attitude GNC handoff contract
+
+**Base commit:** \`a59e883d74c9de7c6228f2ce7ecfc55deb375960\`  
+**Implementation commit:** \`ac1c40db146e759a9bbcb38d4bdcf2a935f6ebd0\`
+
+### Repository decision
+
+The current branch already contains a fixed-attitude quaternion PD controller and a standalone two-axis TVC actuator-rate law. Flight physics provides a 14-state rigid-body baseline with fixed configured thrust axis and constant inertia during each burn, but no integrated gimbal-angle state, nozzle rotation sequence or vehicle-specific actuator geometry. Therefore this increment does not connect TVC to six-DOF dynamics and does not modify mission transition physics.
+
+### Implemented
+
+- Added an attitude-specific Guidance reference with a body-to-inertial target quaternion, vehicle/body/inertial frame IDs, source model/version and inclusive validity interval.
+- Added an externally supplied Navigation estimate with body-to-inertial attitude, body-expressed angular rate, exact sample TimeInstant, estimator identity/version and explicit valid/degraded/invalid quality.
+- Added evaluateAttitudeControl as the Control handoff. It requires matching vehicle identity, exact body/inertial frame identity, valid and ordered guidance time bounds, navigation sample inclusion, matching epoch/time standard, non-empty provenance and valid navigation quality.
+- The output is an immutable, time-tagged ideal body-frame moment request with unconstrained moment, saturation flags, controller identity/version and Guidance/Navigation provenance.
+- Degraded and invalid navigation quality fail closed. The existing lower-level fixed-attitude controller API remains available and unchanged.
+
+### Verification
+
+- Added 10 focused contract tests for nominal output, target response, vehicle/frame mismatch, epoch mismatch, reversed/out-of-range validity, inclusive boundaries, degraded/invalid quality, malformed quality, non-finite rates, invalid quaternion, missing provenance, determinism and input immutability.
+- Local typecheck/build/tests: not run; this execution used the GitHub repository/Actions interface and did not have a checked-out working tree.
+- Push CI for implementation commit: [run 45403727489](https://github.com/Lukasper42/Symulator/actions/runs/45403727489) — succeeded.
+- Pull-request CI for implementation commit: [run 45403738034](https://github.com/Lukasper42/Symulator/actions/runs/45403738034) — succeeded.
+- Both Actions jobs completed the workflow verification step; strict TypeScript check, production build and complete Node suite passed: **163 passed, 0 failed**.
+
+### Sources and scientific scope
+
+- Internal contract basis: ARCHITECTURE.md, DEVELOPMENT.md, foundation TimeInstant/epoch validation, the existing quaternion mathematics API, and the existing attitude-regulation controller.
+- No new physical equation, actuator parameter, reference value or performance claim was introduced. The existing computed-torque PD implementation is reused.
+- No external scientific source was required for this interface-only increment.
+
+### Limitations
+
+- This is an attitude-channel boundary, not a complete GNC stack. It has no translational/trajectory guidance generator, navigation estimator, sensor model, covariance/uncertainty propagation, asynchronous input resampling or controller scheduler.
+- The controller remains fixed-target with zero desired angular rate, constant inertia and ideal direct moment output.
+- The returned body moment is not a TVC actuator command. Gimbal geometry, vehicle-specific travel/rate/response data and integrated actuator state are still absent.
+- No closed-loop robustness, flight safety, qualification or vehicle-specific accuracy is claimed.
+
+### Next open step
+
+Define translational guidance and navigation state contracts only after the mission trajectory representation, reference frame/time contract and estimator measurement/uncertainty sources are explicit. Do not invent sensor noise, covariance or trajectory data. Keep TVC-to-six-DOF coupling blocked until verified nozzle geometry and vehicle-specific actuator data exist.
