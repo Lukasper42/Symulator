@@ -114,6 +114,7 @@ Implement a headless application adapter that maps the validated configuration t
 - Added a dependency-free Node CLI: `npm run simulate -- mission.json result.json`. It limits input to 1 MiB and refuses to overwrite an existing output file.
 - Added adapter, deterministic replay, terminal propellant-event, telemetry-archive restore and CLI no-overwrite tests.
 - Updated the application API, package script and relevant architecture/developer/roadmap/user documentation.
+- Implementation commit: `329d2f19b5946f5ed4d97fff782cd00051ca8aa3`; terminal-event test follow-ups: `0209b25b184572e87d8a167c02225b82df134708` and `9dae8f60a9928bec53f00074264d1af8a98af583`.
 
 ### Scope and limitations
 
@@ -126,7 +127,11 @@ Implement a headless application adapter that maps the validated configuration t
 ### Verification
 
 - Local typecheck/build/tests were not run because this GitHub-only execution environment does not provide a checked-out working tree or package-install runtime.
-- GitHub Actions will run `npm run verify` for the commit; the final status and test count are to be recorded after the workflows complete.
+- Final branch head for the code/test change: `9dae8f60a9928bec53f00074264d1af8a98af583`.
+- Push CI: [run 45471648434](https://github.com/Lukasper42/Symulator/actions/runs/45471648434) — succeeded.
+- Pull-request CI: [run 45471661506](https://github.com/Lukasper42/Symulator/actions/runs/45471661506) — succeeded.
+- Both workflows completed `npm run verify`: strict TypeScript typecheck, production build and full Node suite — **168 passed, 0 failed**.
+- Earlier CI attempts exposed the terminal-event test's local-error tolerance failure. Reducing only the maximum step was insufficient; the final test uses the component-wise tolerance profile already exercised by the independent six-DOF propellant-event test. No solver or physics code was weakened or changed.
 - No browser, renderer, benchmark, or physical reference-trajectory test was run.
 
 ### Next open step
