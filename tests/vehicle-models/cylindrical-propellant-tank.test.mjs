@@ -137,10 +137,10 @@ test("rejects invalid geometry, fill state, density and axis values", () => {
   }), si.dimensionless(0.5)).ok, false);
   assert.equal(computeCylindricalPropellantMassComponent(tank(), si.dimensionless(-0.01)).ok, false);
   assert.equal(computeCylindricalPropellantMassComponent(tank(), si.dimensionless(1.01)).ok, false);
-  assert.equal(computeCylindricalPropellantMassComponent(tank(), si.dimensionless(Number.NaN)).ok, false);
+  assert.equal(computeCylindricalPropellantMassComponent(tank(), Number.NaN).ok, false);
   assert.equal(computeCylindricalPropellantMassComponent(tank({
     bottomCenterBody: {
-      x: si.meters(Number.POSITIVE_INFINITY),
+      x: Number.POSITIVE_INFINITY,
       y: si.meters(0),
       z: si.meters(0),
     },
