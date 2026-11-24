@@ -129,3 +129,11 @@ The public `vehicle-models` API exposes `computeCylindricalPropellantMassCompone
 For filled height `h = f L`, mass is `m = ρ π r² h`; the liquid-column principal moments are `I_parallel = ½ m r²` and `I_perpendicular = m(3r² + h²)/12`. The tensor is oriented about the supplied body-frame axis. The component can be passed to `computeAggregateMassProperties` alongside independently modelled dry structure, engines and payload.
 
 This is a static geometric approximation with a planar free surface normal to the tank axis. It does not model slosh, acceleration-dependent free-surface orientation, residual films, ullage, pressurization, baffles, tank deformation, propellant flow or exhaust momentum flux. Fill fraction remains caller-owned state. It is not integrated into six-degree-of-freedom propagation and does not establish variable-mass rotational dynamics.
+
+## Headless mission execution boundary
+
+`executeMissionConfiguration` is an outer application use case, exported from `application`. It accepts an unknown JSON-compatible document, calls the versioned mission validator, constructs the explicitly configured point-mass gravity provider, maps the validated SI values to `simulateSixDofRocketFlight`, and returns the flight result plus a telemetry archive.
+
+The ODE solver is asynchronous. It is deliberately not adapted to the deterministic kernel's synchronous `SimulationModel.advance` contract, and the use case does not claim that a kernel `SimulationRun` was created. The telemetry archive contains two actual snapshots only: the configured initial state and the solver's actual final/event state. No intermediate state is interpolated or invented. Each snapshot contains the vehicle state in the configured inertial frame and provenance for the frame, vehicle, initial state, engine, gravity and atmosphere. The six-DOF baseline's constant body inertia and unpropagated uncertainty are explicit limitations.
+
+The Node CLI is a host adapter, not part of the simulation core. It reads a JSON mission document (maximum 1 MiB), validates it through the application use case, and writes a JSON execution result to a new file. Existing output paths are never overwritten. This export is not a durable repository adapter: there is no automatic reload/migration workflow, and the CLI does not provide pause/resume, UI, or rendering.

@@ -2,7 +2,7 @@
 
 Symulator is a modular foundation for a future civil-aerospace simulation platform. It is being developed as scientific engineering software: verified behavior and explicit limitations take priority over demonstrations or feature count.
 
-The development branch contains an executable deterministic simulation kernel, numerical ODE integration, bounded physical vehicle/environment models, a coupled six-degree-of-freedom rigid-body rocket-flight baseline, time-tagged attitude Guidance/Navigation/Control handoff contracts, bounded fixed-attitude regulation and a standalone two-axis TVC actuator-rate model, and Phase 5 mission/telemetry/trajectory-analysis workflows. The first Phase 6 increment adds a host-independent application composition API for headless runtime use and optional telemetry/renderer-neutral visualization delivery. The repository is not yet a complete interactive or flight-qualified mission simulator: concrete UI/3D adapters, durable persistence, trajectory guidance, navigation/sensor estimation, vehicle-coupled autopilot/TVC actuation, validated vehicle-specific databases, variable-mass inertia, automated physical staging, higher-fidelity environment models, and independent real-vehicle flight validation remain future work.
+The development branch contains an executable deterministic simulation kernel, numerical ODE integration, bounded physical vehicle/environment models, a coupled six-degree-of-freedom rigid-body rocket-flight baseline, time-tagged attitude Guidance/Navigation/Control handoff contracts, bounded fixed-attitude regulation and a standalone two-axis TVC actuator-rate model, and Phase 5 mission/telemetry/trajectory-analysis workflows. Phase 6 now includes a headless Node.js mission runner that validates a versioned mission document, executes the six-DOF reference model, and exports initial/final telemetry, alongside the host-independent application composition API. The repository is not yet a complete interactive or flight-qualified mission simulator: concrete UI/3D adapters, durable persistence, trajectory guidance, navigation/sensor estimation, vehicle-coupled autopilot/TVC actuation, validated vehicle-specific databases, variable-mass inertia, automated physical staging, higher-fidelity environment models, and independent real-vehicle flight validation remain future work.
 
 ## Current implementation
 
@@ -50,6 +50,16 @@ Not implemented or not claimed:
 - geodetic survey validation, flight qualification, persistence adapters, telemetry transports, UI or 3D rendering.
 
 Phases 1–4 are implemented and CI-verified for their documented supported scopes. Phase 5 now includes mission phase/event orchestration, replay provenance/evidence and instantaneous two-body orbital elements in addition to the earlier telemetry/archive and trajectory-analysis increment. Durable storage, higher-fidelity orbital propagation, uncertainty analysis and vehicle-specific mission physics remain future work. Phase 4 includes a 6-DOF reference flight model, analytical point-mass orbit comparison, rigid-body attitude reference cases, and momentum-conserving stage-separation kinematics. See ROADMAP.md for the exact completed scope and limitations.
+
+## Headless mission execution
+
+After creating a schema-version-1 mission JSON document with explicit SI values, epochs, frames, model versions and source references, run:
+
+    npm run simulate -- ./mission.json ./mission-result.json
+
+The result path must not already exist; the CLI refuses to overwrite it. The input is limited to 1 MiB. The output contains the validated configuration, integration result/provenance and a versioned telemetry archive. Current telemetry samples only the actual initial and final states; it does not fabricate intermediate trajectory points. The mission schema is Earth-only and single-burn. Model source URLs are provenance metadata and are not fetched or authenticated by the runner.
+
+This is a headless execution/export path, not an interactive mission editor, pause/resume host, 3D renderer, or durable archive migration system. Use vehicle, engine, gravity and aerodynamic parameters only when their sources and validity are independently established.
 
 ## Quick start
 

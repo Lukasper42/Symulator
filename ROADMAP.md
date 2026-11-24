@@ -1,6 +1,6 @@
 # Roadmap
 
-This roadmap is a sequencing guide, not a claim that every listed capability already exists. Phases 1–5 are implemented and CI-verified for their explicitly documented supported scopes. Phase 6 has a first host-independent application-orchestration increment; concrete UI, renderer and persistence adapters remain subsequent work.
+This roadmap is a sequencing guide, not a claim that every listed capability already exists. Phases 1–5 are implemented and CI-verified for their explicitly documented supported scopes. Phase 6 has host-independent orchestration and a first headless single-burn execution/export path; concrete UI, renderer, pause/resume and durable persistence adapters remain subsequent work.
 
 ## Phase 0 — Foundation (complete)
 
@@ -174,7 +174,7 @@ Exit condition: mission inputs, solver/model/data provenance, phase-boundary eve
 ### Remaining Phase 6 work
 
 - implement the adapter from validated mission configuration to the deterministic runtime and six-DOF flight-dynamics use case, with committed telemetry projection;
-- implement a concrete CLI, web, or desktop host and a complete mission authoring/execution user path;
+- complete mission authoring and interactive execution in a supported host, including pause/resume and inspection of sampled telemetry;
 - select and integrate a 3D renderer based on tested coordinate, precision and performance requirements;
 - provide durable, versioned configuration and telemetry persistence adapters;
 - add end-to-end tests that exercise the chosen host and real adapters.

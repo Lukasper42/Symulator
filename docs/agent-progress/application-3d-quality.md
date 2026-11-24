@@ -93,3 +93,42 @@ The next eligible vertical step is to define and test a versioned, caller-suppli
 ### Next open step
 
 Implement a headless application adapter that maps the validated configuration to \`createPointMassGravityModel\` and \`simulateSixDofRocketFlight\`, preserves the explicit run/epoch/frame/model provenance, and produces telemetry from the returned integration states. Keep this as an outer application use case; do not force the asynchronous ODE solver into the deterministic kernel's synchronous \`SimulationModel\` contract without a separately justified design.
+
+
+## 2026-11-24 — Headless mission execution and telemetry export
+
+### Repository inventory
+
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, mission configuration, the six-DOF model, point-mass gravity, telemetry recorder/contracts, application composition and related tests on `feat/phase-1-deterministic-kernel`.
+- Branch head before this change: `61bb5f59950b358a4496fb8870974d9e8fcd2aa4`. The preceding commits include the time-tagged attitude GNC boundary and a documentation-only progress update.
+- PR #1 is open, targets `master`, is unmerged and GitHub reports it mergeable.
+- The latest push CI (`45404277009`) and PR CI (`45404288813`) for that head both succeeded.
+- The package had no `start` or executable host script. `createSimulationApplication` composes the synchronous kernel runtime and output ports; persistence exposes repository contracts only. No browser/desktop UI or concrete renderer exists.
+- The GitHub repository API exposes committed refs, not a local checkout's uncommitted working-tree status; no claim about local uncommitted files is made.
+
+### Implemented
+
+- Added `executeMissionConfiguration`: strict mission validation, explicit point-mass gravity construction, field-for-field mapping into the existing six-DOF model, and asynchronous ODE execution outside the synchronous kernel contract.
+- Added two actual telemetry snapshots (initial and final/event state), each with a real `VehicleState`, explicit inertial frame, SI channels, and model/source provenance.
+- Preserved the six-DOF model's constant-inertia assumption in the returned vehicle states and retained the integration status/event, checkpoint and statistics.
+- Added a dependency-free Node CLI: `npm run simulate -- mission.json result.json`. It limits input to 1 MiB and refuses to overwrite an existing output file.
+- Added adapter, deterministic replay, terminal propellant-event, telemetry-archive restore and CLI no-overwrite tests.
+- Updated the application API, package script and relevant architecture/developer/roadmap/user documentation.
+
+### Scope and limitations
+
+- The telemetry archive contains initial and final states only. The Dormand–Prince result currently does not expose accepted intermediate states or dense output; no path samples are fabricated.
+- This is a single-burn Earth schema and headless execution path, not a browser/desktop UI, mission editor, 3D renderer, pause/resume host, or durable persistence/migration adapter.
+- Source URLs remain caller-supplied provenance metadata and are not fetched/authenticated. Physical parameter validity remains the caller's responsibility.
+- No new scientific reference values or accuracy claims were introduced; tests use synthetic values and the existing COESA-1976 model metadata.
+- No new dependencies, paid services, infrastructure changes, or external publication were introduced.
+
+### Verification
+
+- Local typecheck/build/tests were not run because this GitHub-only execution environment does not provide a checked-out working tree or package-install runtime.
+- GitHub Actions will run `npm run verify` for the commit; the final status and test count are to be recorded after the workflows complete.
+- No browser, renderer, benchmark, or physical reference-trajectory test was run.
+
+### Next open step
+
+Add accepted-step/dense-output telemetry sampling with a separately verified sampling contract, then build a concrete renderer adapter from those real frames. Durable persistence and pause/resume remain separate follow-on work.

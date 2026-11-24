@@ -116,3 +116,15 @@ Run `npm run verify` after changes. The configuration tests cover valid conversi
 Use `computeCylindricalPropellantMassComponent` from `vehicle-models` to turn an explicit tank definition and dimensionless fill fraction into an immutable `RigidMassComponent`. The tank axis is a finite, non-zero dimensionless direction in the vehicle body frame; it is normalized by the evaluator. The bottom-centre position, internal radius/length and propellant density are SI values. Fill fraction must be in [0, 1]. A zero fill returns `component: null`; omit that result from mass aggregation.
 
 Model version `cylindrical-liquid-column-v1` assumes uniform density and a cylindrical liquid column of height `fillFraction * internalLength`, with a planar free surface normal to the tank axis. The returned inertia is about the liquid column centre of mass and expressed in vehicle body axes. This is a geometry approximation, not a fluid-dynamics model. Do not use it to claim slosh, acceleration-dependent free-surface behaviour, residual propellant, ullage, tank deformation, flow, exhaust momentum flux or variable-mass six-degree-of-freedom correctness. The caller owns fill-state evolution; the current six-degree-of-freedom solver still uses constant inertia during a burn.
+
+## Headless mission execution
+
+Use the Node host when a validated schema-v1 mission document is available:
+
+```bash
+npm run simulate -- ./mission.json ./mission-result.json
+```
+
+The command builds the TypeScript package and then runs `scripts/run-mission.mjs`. The input must be a JSON file no larger than 1 MiB. The output path must be new; existing files are rejected rather than overwritten. The result includes the canonical validated configuration, six-DOF integration result, provenance and a versioned telemetry archive.
+
+The archive currently contains only the configured initial state and the solver's actual final state (which may be an explicitly reported terminal event). It does not contain intermediate accepted steps because the current solver result does not expose them. Do not interpret the two endpoints as a densely sampled trajectory. The runner uses the existing Earth COESA-1976, point-mass gravity and six-DOF model assumptions; it does not fetch/authenticate the supplied model source URLs or supply missing physical parameters. The output export is not yet a durable persistence adapter with a restore/migration path.
