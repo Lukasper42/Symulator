@@ -150,9 +150,18 @@ test("reports terminal propellant depletion at the located event time", async ()
   const document = missionDocument({
     vehicle: { initialPropellantMassKilograms: 0.05 },
     integrator: {
-      initialStepSeconds: 0.001,
-      minimumStepSeconds: 1e-8,
-      maximumStepSeconds: 0.001,
+      absoluteTolerances: [
+        1e-7, 1e-7, 1e-7,
+        1e-8, 1e-8, 1e-8,
+        1e-11, 1e-11, 1e-11, 1e-11,
+        1e-10, 1e-10, 1e-10,
+        1e-10,
+      ],
+      relativeTolerance: 1e-9,
+      initialStepSeconds: 0.01,
+      minimumStepSeconds: 1e-10,
+      maximumStepSeconds: 0.05,
+      eventTimeToleranceSeconds: 1e-10,
     },
   });
   const result = await executeMissionConfiguration(document);
