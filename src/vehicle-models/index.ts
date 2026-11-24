@@ -8,6 +8,14 @@ export type {
 export {
   computeAggregateMassProperties,
 } from "./mass-properties.js";
+export {
+  computeCylindricalPropellantMassComponent,
+  CYLINDRICAL_PROPELLANT_TANK_MODEL_VERSION,
+} from "./cylindrical-propellant-tank.js";
+export type {
+  CylindricalPropellantMassSample,
+  CylindricalPropellantTankDefinition,
+} from "./cylindrical-propellant-tank.js";
 export type {
   RigidMassComponent,
 } from "./mass-properties.js";

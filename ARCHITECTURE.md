@@ -111,3 +111,11 @@ The validator rejects unsupported schema versions, missing fields, unsafe proven
 The schema records `uncertaintyModel: "not-propagated"` because the current flight model does not propagate uncertainty. The initial altitude is checked against the atmosphere model's geometric-altitude envelope, but the validator cannot guarantee the complete trajectory remains inside that envelope. The model's atmosphere source and version are taken from `US_STANDARD_ATMOSPHERE_1976`; its reference radius is enforced exactly to avoid mixing incompatible altitude datums.
 
 This is a validated configuration boundary only. It does not yet instantiate the deterministic runtime, map the configuration to a runnable flight-dynamics use case, persist documents, provide a host UI, or render 3D scenes. Those adapters remain outside the simulation core and must be added with independent end-to-end tests.
+
+## Propellant-tank mass-property boundary
+
+The public `vehicle-models` API exposes `computeCylindricalPropellantMassComponent` (model version `cylindrical-liquid-column-v1`). It represents propellant as a uniform-density cylindrical column occupying a supplied fill fraction from the internal tank bottom. The caller supplies internal radius, length and density, bottom-centre position, and axis direction in the vehicle body frame. The evaluator normalizes the non-zero axis direction and returns a rigid mass component whose centre and inertia tensor are expressed in those body axes. Empty fill returns zero propellant mass and no component.
+
+For filled height `h = f L`, mass is `m = ρ π r² h`; the liquid-column principal moments are `I_parallel = ½ m r²` and `I_perpendicular = m(3r² + h²)/12`. The tensor is oriented about the supplied body-frame axis. The component can be passed to `computeAggregateMassProperties` alongside independently modelled dry structure, engines and payload.
+
+This is a static geometric approximation with a planar free surface normal to the tank axis. It does not model slosh, acceleration-dependent free-surface orientation, residual films, ullage, pressurization, baffles, tank deformation, propellant flow or exhaust momentum flux. Fill fraction remains caller-owned state. It is not integrated into six-degree-of-freedom propagation and does not establish variable-mass rotational dynamics.
