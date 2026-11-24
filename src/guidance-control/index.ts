@@ -16,3 +16,14 @@ export type {
   TvcGimbalActuatorParameters,
   TvcGimbalAngles,
 } from "./tvc-gimbal-actuator.js";
+
+export {
+  evaluateAttitudeControl,
+} from "./attitude-gnc-boundary.js";
+export type {
+  AttitudeControlCommand,
+  AttitudeControlRequest,
+  AttitudeGuidanceReference,
+  AttitudeNavigationEstimate,
+  NavigationEstimateQuality,
+} from "./attitude-gnc-boundary.js";

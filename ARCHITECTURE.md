@@ -39,7 +39,7 @@ The diagram expresses allowed dependency direction, not runtime behavior. It doe
 | `coordinate-systems` | Named reference frames, epochs, poses, and coordinate-transform contracts | `foundation`, `mathematics` |
 | `numerical-integration` | Generic state/derivative and integrator contracts; tolerance and step-policy types | `foundation`, `mathematics` |
 | `vehicle-models` | Vehicle definition, mass-property, and state contracts | `foundation`, `mathematics`, `coordinate-systems` |
-| `guidance-control` | Stateless, frame-explicit attitude regulation and two-axis TVC actuator-rate laws | `foundation`, `mathematics` |
+| `guidance-control` | Time-tagged attitude Guidance/Navigation/Control handoff contracts, stateless attitude regulation and two-axis TVC actuator-rate laws | `foundation`, `mathematics` |
 | `flight-dynamics` | Coupled vehicle/environment equations and integration orchestration | `foundation`, `mathematics`, `coordinate-systems`, `vehicle-models`, `atmospheric-models`, `physics-models`, `orbital-mechanics`, `numerical-integration`, `guidance-control` |
 | `atmospheric-models` | Atmospheric query and sampled-environment contracts | `foundation`, `mathematics`, `coordinate-systems` |
 | `physics-models` | Composable physical-model input/output and force/moment contribution contracts | lower domain contracts only; never `simulation-core` |
@@ -75,6 +75,16 @@ Supported assumptions include a fixed body inertia tensor during each burn, one 
 `guidance-control` now exposes `evaluateTvcGimbalActuator`, a pure continuous-time derivative law for two independent generalized coordinates: pitch about the vehicle body Y axis and yaw about the vehicle body Z axis. For each axis, the requested rate is `clamp((command − actual) / timeConstant, −maximumRate, +maximumRate)`; at a mechanical stop, an outward rate is zero while inward motion remains available. Angles are radians, rates are radians per SI second, and the response time constant is seconds.
 
 This is a bounded first-order actuator abstraction, not a claim about any specific engine or servo. Travel/rate/time-constant values must come from vehicle-specific actuator characterization. Actual positions remain state owned by the integrating vehicle model; this stateless function returns derivatives and performs no integration or hidden state mutation. The current 6-DOF flight model still has a fixed configured thrust axis: it does not yet integrate gimbal angles or rotate the nozzle thrust axis from these coordinates. A verified nozzle/gimbal geometry and actuator-state integration are required before closed-loop TVC coupling.
+
+## Attitude GNC handoff contract
+
+The public guidance-control API separates one bounded attitude channel into three explicit roles:
+
+- Guidance supplies an attitude reference with vehicle identity, body/inertial frame identities, source model/version and an inclusive validity interval.
+- Navigation supplies an externally estimated body-to-inertial attitude and body-expressed angular rate at one TimeInstant, with estimator identity/version and explicit quality.
+- Control accepts only a valid navigation estimate sampled inside the guidance interval, with matching vehicle and frame identities and an identical epoch/time standard. It returns a timestamped body-frame ideal moment request, saturation flags and source provenance.
+
+The handoff is deterministic and stateless. It does not convert time standards, extrapolate stale estimates, generate a trajectory, implement a navigation estimator, schedule controller samples, or map body moments to TVC angles. Degraded and invalid navigation quality inhibit this controller entry point. The older fixed-attitude controller API remains available as the lower-level regulation primitive.
 
 ## Phase 5 analysis and telemetry boundary
 

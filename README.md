@@ -2,7 +2,7 @@
 
 Symulator is a modular foundation for a future civil-aerospace simulation platform. It is being developed as scientific engineering software: verified behavior and explicit limitations take priority over demonstrations or feature count.
 
-The development branch contains an executable deterministic simulation kernel, numerical ODE integration, bounded physical vehicle/environment models, a coupled six-degree-of-freedom rigid-body rocket-flight baseline, bounded fixed-attitude regulation and a standalone two-axis TVC actuator-rate model, and Phase 5 mission/telemetry/trajectory-analysis workflows. The first Phase 6 increment adds a host-independent application composition API for headless runtime use and optional telemetry/renderer-neutral visualization delivery. The repository is not yet a complete interactive or flight-qualified mission simulator: concrete UI/3D adapters, durable persistence, trajectory guidance, navigation/sensor estimation, vehicle-coupled autopilot/TVC actuation, validated vehicle-specific databases, variable-mass inertia, automated physical staging, higher-fidelity environment models, and independent real-vehicle flight validation remain future work.
+The development branch contains an executable deterministic simulation kernel, numerical ODE integration, bounded physical vehicle/environment models, a coupled six-degree-of-freedom rigid-body rocket-flight baseline, time-tagged attitude Guidance/Navigation/Control handoff contracts, bounded fixed-attitude regulation and a standalone two-axis TVC actuator-rate model, and Phase 5 mission/telemetry/trajectory-analysis workflows. The first Phase 6 increment adds a host-independent application composition API for headless runtime use and optional telemetry/renderer-neutral visualization delivery. The repository is not yet a complete interactive or flight-qualified mission simulator: concrete UI/3D adapters, durable persistence, trajectory guidance, navigation/sensor estimation, vehicle-coupled autopilot/TVC actuation, validated vehicle-specific databases, variable-mass inertia, automated physical staging, higher-fidelity environment models, and independent real-vehicle flight validation remain future work.
 
 ## Current implementation
 
@@ -24,6 +24,7 @@ Included on the development branch:
 - quadratic aerodynamic drag and signed coefficient lift, with forces expressed in the supplied frame and lift projected perpendicular to relative airflow;
 - immutable serial-stage mass state, propellant consumption accounting, dry-mass jettison, and explicit spent-stage separation;
 - one-dimensional radial and coupled six-degree-of-freedom rocket-flight models using Dormand–Prince 5(4), including 3D translation, body-to-inertial quaternion attitude, body angular rates, Euler rigid-body moments, Earth-spin air-relative velocity, thrust-vector rotation, lift/drag and root-located propellant-depletion/ground-impact stop events;
+- time-tagged attitude Guidance/Navigation/Control handoff contracts with vehicle/frame/epoch/validity/quality checks and provenance-bearing ideal body-moment commands;
 - bounded fixed-attitude quaternion PD regulation and a standalone continuous two-axis TVC actuator-rate law with explicit angle/rate/time-constant limits; these are not yet coupled into a vehicle's nozzle/thrust-vector dynamics;
 - an ideal momentum-conserving stage-separation impulse calculation that maps a requested body-frame relative stage-separation velocity into inertial velocity increments for both bodies;
 - append-only in-memory telemetry recording with schema-versioned archives, sequence/time validation, immutable snapshots, channel queries and sequential replay;
@@ -36,7 +37,7 @@ Included on the development branch:
 
 Not implemented or not claimed:
 
-- trajectory guidance, navigation/state estimation, sensor models, autonomous mission control, vehicle-coupled closed-loop TVC, and automatic multi-stage mission sequencing. The 6-DOF model exposes terminal depletion/impact events; stage mass changes and the tested separation impulse are explicit caller-applied transitions;
+- translational/trajectory guidance, navigation/state estimation, sensor models, autonomous mission control, vehicle-coupled closed-loop TVC, and automatic multi-stage mission sequencing. The attitude GNC boundary accepts externally supplied fixed guidance and valid navigation estimates but does not generate or estimate either. The 6-DOF model exposes terminal depletion/impact events; stage mass changes and the tested separation impulse are explicit caller-applied transitions;
 - vehicle-specific variable-mass inertia evolution, propellant slosh, flexible-body modes, engine gyroscopic/exhaust angular-momentum effects, stage-separation contact mechanics, plume interaction, or detailed structural loads;
 - weather assimilation, wind fields, humidity, atmospheric composition/chemistry, atmospheric propagation above the stated COESA envelope, or a time-varying planetary atmosphere;
 - non-spherical/harmonic, multi-body, third-body, rotating-frame or ephemeris-based gravity;

@@ -60,6 +60,17 @@ The GitHub Actions workflow runs `npm ci` and `npm run verify` for pushes to the
 
 The public `guidance-control` API exposes `evaluateTvcGimbalActuator` as a pure continuous-time derivative evaluator. Supply actual and commanded pitch/yaw angles (rad), maximum symmetric deflection (rad), maximum rate (rad/s), and first-order response time constant (s). The returned rates are derivatives for the caller's ODE state; this function does not advance or mutate actuator positions. Commands outside mechanical travel are rejected. Vehicle-specific parameter values and nozzle-axis rotation geometry must be identified and validated before coupling this model to six-DOF thrust.
 
+## Attitude GNC handoff contract
+
+Use the attitude-specific public contract when connecting independently produced Guidance and Navigation data to the fixed-attitude controller:
+
+- Guidance provides an AttitudeGuidanceReference with a body-to-inertial target quaternion, vehicle/body/inertial frame IDs, source model/version and inclusive validFrom/validUntil TimeInstants.
+- Navigation provides an AttitudeNavigationEstimate with estimated body-to-inertial attitude, body-expressed angular rate, exact sample TimeInstant, estimator model/version and a quality discriminant.
+- evaluateAttitudeControl validates non-empty provenance, same vehicle, exact frame identity, matching epoch/time standard, ordered validity bounds and sample inclusion. It accepts only quality valid; degraded and invalid estimates return a validation error.
+- The result is an AttitudeControlCommand at the navigation sample instant. Its moment is an ideal body-frame N·m request, not a TVC angle or actuator command.
+
+The boundary is intentionally attitude-only. It does not create guidance trajectories, estimate navigation state, propagate covariance, resample asynchronous inputs, or couple the standalone TVC derivative model to the six-DOF vehicle. Callers must supply data in the declared frames and time scale; no implicit transform or time conversion occurs.
+
 ## Mathematical and frame operations
 
 Use the exported mathematics API. Value types are readonly; constructors and operations return Result for invalid, non-finite, overflowed, zero-norm or singular cases. Matrix storage is row-major; inversion requires an explicit relative determinant tolerance. Quaternion convention is Hamilton scalar-last, active right-handed rotation, with left ⊗ right applying right first. Euler construction is exactly Z-Y-X yaw-pitch-roll. Vector/matrix product dimensions must be derived before relabelling numeric results as SI quantities.

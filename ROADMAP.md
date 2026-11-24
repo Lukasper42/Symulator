@@ -208,6 +208,13 @@ The highest-risk work is the validation of physical and numerical behavior, not 
 The vehicle-model layer provides deterministic rigid-component mass-property aggregation using the centre-of-mass definition and parallel-axis theorem, including symmetric positive-semidefinite inertia and second-moment realizability checks. It also provides the versioned `cylindrical-liquid-column-v1` propellant geometry approximation: a caller-supplied fill fraction is converted to a uniform-density cylindrical mass component with body-frame centre and oriented inertia, ready for aggregation with dry structure. This is a static, axis-aligned geometric approximation, not a fluid/slosh model. It does **not** complete the variable-mass 6-DOF roadmap item: time-evolving tank state, acceleration-dependent propellant distribution, moving-centre-of-mass equations, exhaust angular-momentum flux and independent integrated flight validation remain unimplemented. Do not couple changing mass properties into flight propagation until those equations and reference cases are established.
 
 
+## Cross-phase GNC foundation — time-tagged attitude handoff contract (initial separation only)
+
+- Added an attitude-specific Guidance reference with a body-to-inertial target quaternion, vehicle and frame identities, source model/version, and explicit inclusive validity interval.
+- Added an externally supplied Navigation attitude/rate estimate with sample TimeInstant, estimator identity/version and an explicit valid/degraded/invalid quality state.
+- Added a Control entry point that requires matching vehicle and body/inertial frames, a common epoch/time standard, an in-range guidance validity interval and valid navigation quality. Its output is a timestamped ideal body-frame moment request with saturation and source provenance.
+- The contract does not implement translational guidance, a navigation estimator, covariance propagation, asynchronous resampling, controller scheduling, actuator mapping or vehicle-coupled TVC. It is an attitude-channel boundary only, not completion of GNC.
+
 ## Cross-phase GNC foundation — fixed-attitude quaternion regulator (initial increment only)
 
 - Added a pure `guidance-control` module with a shortest-arc scalar-last Hamilton quaternion attitude error expressed in current body axes.
