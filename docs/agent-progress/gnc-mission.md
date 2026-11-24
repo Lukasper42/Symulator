@@ -69,8 +69,8 @@ The existing six-DOF model has a fixed configured body thrust axis and no gimbal
 
 ## 2026-11-24 — time-tagged attitude GNC handoff contract
 
-**Base commit:** \`a59e883d74c9de7c6228f2ce7ecfc55deb375960\`  
-**Implementation commit:** \`ac1c40db146e759a9bbcb38d4bdcf2a935f6ebd0\`
+**Base commit:** `a59e883d74c9de7c6228f2ce7ecfc55deb375960`  
+**Implementation commit:** `ac1c40db146e759a9bbcb38d4bdcf2a935f6ebd0`
 
 ### Repository decision
 
