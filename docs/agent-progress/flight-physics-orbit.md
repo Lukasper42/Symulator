@@ -61,7 +61,7 @@
 ## 2026-11-25 — deterministic propellant tank state transition
 
 **Base commit:** `9e707cf474bf144e7f20e3130d6ac84c94df94df`  
-**Implementation commit:** `PENDING_IMPLEMENTATION_SHA`
+**Implementation commit:** `2e5a9fdfd7e8827bdb42c38737a5b28a4e146dea`
 
 ### Implemented
 - Added `createCylindricalPropellantTankState` and `advanceCylindricalPropellantTankState` to the public `vehicle-models` API.
