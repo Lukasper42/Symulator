@@ -123,7 +123,7 @@ function createTelemetryFrame(
   configuration: MissionConfiguration,
   vehicle: VehicleState,
   sequence: number,
-  stateKind: "initial" | "final",
+  stateKind: "initial" | "intermediate" | "final",
   propellantMass: number,
   altitude: number,
   flight?: SixDofRocketFlightRun,
