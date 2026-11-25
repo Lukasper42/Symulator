@@ -113,6 +113,7 @@ Define translational guidance and navigation state contracts only after the miss
 
 **Inspected branch HEAD:** `1a73fa2178a60afa4bcd02dd91a85094f55e7630`  
 **Blocker record commit:** `9790a107e3498fbf454314e1b653dbab98d02dd1`  
+**Progress-record sync commit:** `bc9e2968b86b795fa0ebb43002f05efc81c83f5c`  
 **Decision:** No translational guidance/navigation API or controller was added in this run. The repository does not yet define the trajectory and navigation measurement contracts that such an API would have to preserve.
 
 ### Repository evidence
@@ -136,13 +137,13 @@ The missing items are not safely inferable from the current mission phase schedu
 ### Verification and scope
 
 - No production source or test file was changed; no local format, typecheck, build or test command was run.
-- No production source or test file was changed; no local format, typecheck, build or test command was run.
 - Push CI for blocker record commit `9790a107e3498fbf454314e1b653dbab98d02dd1`: [run 45627760925](https://github.com/Lukasper42/Symulator/actions/runs/45627760925) — succeeded.
 - Pull-request CI for the same commit: [run 45627772405](https://github.com/Lukasper42/Symulator/actions/runs/45627772405) — succeeded.
-- Both ran `npm run verify`: strict TypeScript checking, production build and complete Node suite — **179 passed, 0 failed**. These are software checks for the existing code; they do not validate a translational GNC model.
+- Both workflows ran `npm run verify`: strict TypeScript checking, production build and complete Node suite — **179 passed, 0 failed**.
+- The documentation synchronization commit `bc9e2968b86b795fa0ebb43002f05efc81c83f5c` was also verified: push CI [run 45627952883](https://github.com/Lukasper42/Symulator/actions/runs/45627952883) and PR CI [run 45627963102](https://github.com/Lukasper42/Symulator/actions/runs/45627963102) both succeeded; the PR job again reported **179 passed, 0 failed**.
+- These CI checks validate the unchanged software baseline and documentation commits; they do not validate a translational GNC model.
 - No external physical model or parameter source was used; no new scientific or performance claim was introduced.
 - The PR remains open and unmerged. No roadmap exit criterion was marked complete.
-
 ### Next open step
 
 Obtain and approve the trajectory reference schema and the navigation measurement/estimator source contract. Then implement one translational Guidance/Navigation boundary with explicit frame/time/uncertainty semantics and independent reference tests. Keep vehicle-coupled TVC and variable-mass staging blocked until their separate physical prerequisites are met.
