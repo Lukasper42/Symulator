@@ -57,7 +57,7 @@ After creating a schema-version-1 mission JSON document with explicit SI values,
 
     npm run simulate -- ./mission.json ./mission-result.json
 
-The result path must not already exist; the CLI refuses to overwrite it. The input is limited to 1 MiB. The output contains the validated configuration, integration result/provenance and a versioned telemetry archive. Current telemetry samples only the actual initial and final states; it does not fabricate intermediate trajectory points. The mission schema is Earth-only and single-burn. Model source URLs are provenance metadata and are not fetched or authenticated by the runner.
+The result path must not already exist; the CLI refuses to overwrite it. The input is limited to 1 MiB. The output contains the validated configuration, integration result/provenance and a versioned telemetry archive. The mission use case records the actual initial state and every accepted Dormand–Prince step endpoint; rejected trials are omitted, and an event-root state replaces the overshooting trial endpoint. Samples are non-uniform and are not dense output or interpolated trajectory points. The mission schema is Earth-only and single-burn. Model source URLs are provenance metadata and are not fetched or authenticated by the runner.
 
 This is a headless execution/export path, not an interactive mission editor, pause/resume host, 3D renderer, or durable archive migration system. Use vehicle, engine, gravity and aerodynamic parameters only when their sources and validity are independently established.
 

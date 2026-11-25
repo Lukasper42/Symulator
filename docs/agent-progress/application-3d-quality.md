@@ -137,3 +137,43 @@ Implement a headless application adapter that maps the validated configuration t
 ### Next open step
 
 Add accepted-step/dense-output telemetry sampling with a separately verified sampling contract, then build a concrete renderer adapter from those real frames. Durable persistence and pause/resume remain separate follow-on work.
+
+## 2026-11-25 — Accepted-step telemetry path for mission execution
+
+### Repository inventory
+
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, the Dormand–Prince solver and tests, six-DOF flight model, mission execution use case, telemetry recorder and application tests at branch head `f131e60f57ec655b18bcd4b388bfa103ca0da994`.
+- PR #1 remained open, targeted `master`, was unmerged and GitHub reported it mergeable. The preceding head's push and PR CI runs (`45628096055`, `45628109678`) both succeeded.
+- The repository contains a dependency-free headless Node mission runner and an asynchronous six-DOF use case. It has no browser/desktop UI, concrete renderer or durable persistence adapter. The CLI result is a JSON export, not a versioned repository/migration workflow.
+- GitHub's repository API exposes committed refs, not a local checkout's uncommitted working-tree state; no claim about local uncommitted files is made.
+
+### Implemented
+
+- Added opt-in `recordAcceptedStates` to Dormand–Prince integration and the six-DOF problem boundary. The result exposes immutable `acceptedStates`: the invocation's initial checkpoint state followed by every accepted fifth-order step endpoint.
+- Rejected trial steps are not recorded. If an event is located inside a trial step, the history ends at the re-integrated root state; the overshooting trial endpoint is not exposed as a propagated sample. A resumed invocation starts a new history at its supplied checkpoint; histories are not serialized into restart checkpoints.
+- `executeMissionConfiguration` now opts in, checks history length/time/epoch/final-state consistency, and projects each accepted state into a versioned telemetry frame with explicit inertial-frame metadata and SI position, velocity, quaternion, body angular velocity, propellant mass, total mass and geometric altitude.
+- The output is an adaptive, non-uniform sequence of actual solver states, not dense output. No interpolated trajectory points are created. Retained memory scales with accepted steps and therefore with the caller's explicit `maximumAcceptedSteps`.
+- Added analytic constant-derivative tests, rejected-step exclusion, event-root endpoint checks, zero-duration and resume-history checks, plus mission-level assertions that every telemetry frame matches the corresponding solver state.
+- Updated the architecture, developer guide, README and Phase 6 roadmap without marking Phase 6 complete.
+
+### Commits
+
+- Initial implementation: `4682a44021d002e50382e53ea4150cc7ae0eaa5e`.
+- TypeScript contract correction after the first CI typecheck failure: `c45f96863347b3dfb17473c20f92045fcdeb8710`.
+
+### Verification
+
+- First implementation CI exposed one compile-time mismatch: the telemetry-frame state-kind union still excluded `intermediate`. The contract was corrected in the follow-up commit; no solver algorithm or tolerance was changed to bypass the failure.
+- Final push CI: [run 45692643089](https://github.com/Lukasper42/Symulator/actions/runs/45692643089) — succeeded.
+- Final pull-request CI: [run 45692653795](https://github.com/Lukasper42/Symulator/actions/runs/45692653795) — succeeded.
+- Both final workflows executed `npm run verify`: strict TypeScript typecheck, production build and Node.js suite — **180 passed, 0 failed**.
+- Local format/typecheck/build/test commands were not run. The repository defines no formatter script; `npm run verify` covers typecheck, build and tests. No browser, renderer, persistence, performance benchmark or flight-reference comparison was run.
+
+### Sources and scientific scope
+
+- No external physical reference values or new physical-model claims were introduced. The change records the existing solver's accepted numerical states and preserves the mission's configured epoch, inertial frame, model versions and SI channel labels.
+- The solver output is the fifth-order accepted state already used by the integrator; the new history does not recompute the equations or change adaptive step decisions. The analytic test uses the independent solution of `dy/dt = 1`, `y(0)=0`, namely `y=t`.
+
+### Next open step
+
+Build a renderer-neutral trajectory projection from the accepted telemetry archive into the existing `visualization-3d` contracts. Preserve the declared inertial frame and SI axes, keep simulation time separate from wall time, and do not introduce a concrete rendering engine until coordinate, precision and lifecycle requirements are tested.

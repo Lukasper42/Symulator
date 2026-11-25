@@ -171,9 +171,13 @@ Exit condition: mission inputs, solver/model/data provenance, phase-boundary eve
 - the composition root validates required adapters, captures the selected port methods, supports headless operation, and contains unexpected runtime/adapter exceptions at the application boundary;
 - added `validateMissionConfiguration` and schema version 1 for an immutable, SI-only, Earth single-burn configuration boundary, including explicit epoch/frame/model/provenance inputs, inertia and solver validation, and an explicit not-propagated uncertainty declaration.
 
+### Implemented second increment
+
+- implemented a headless schema-v1 mission use case that maps validated configuration to the six-DOF solver outside the synchronous deterministic-kernel contract, with a dependency-free Node CLI;
+- the mission use case opts into optional Dormand–Prince accepted-state history and archives the initial state plus each accepted fifth-order endpoint; event termination records the located root, not the overshooting trial endpoint. This is a non-uniform sample sequence, not dense output.
+
 ### Remaining Phase 6 work
 
-- implement the adapter from validated mission configuration to the deterministic runtime and six-DOF flight-dynamics use case, with committed telemetry projection;
 - complete mission authoring and interactive execution in a supported host, including pause/resume and inspection of sampled telemetry;
 - select and integrate a 3D renderer based on tested coordinate, precision and performance requirements;
 - provide durable, versioned configuration and telemetry persistence adapters;
