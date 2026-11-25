@@ -112,6 +112,7 @@ Define translational guidance and navigation state contracts only after the miss
 ## 2026-11-25 — translational GNC entry gate (blocked; no speculative interface)
 
 **Inspected branch HEAD:** `1a73fa2178a60afa4bcd02dd91a85094f55e7630`  
+**Blocker record commit:** `9790a107e3498fbf454314e1b653dbab98d02dd1`  
 **Decision:** No translational guidance/navigation API or controller was added in this run. The repository does not yet define the trajectory and navigation measurement contracts that such an API would have to preserve.
 
 ### Repository evidence
@@ -135,7 +136,10 @@ The missing items are not safely inferable from the current mission phase schedu
 ### Verification and scope
 
 - No production source or test file was changed; no local format, typecheck, build or test command was run.
-- The inspected base HEAD `1a73fa2178a60afa4bcd02dd91a85094f55e7630` had successful push CI [run 45572610534](https://github.com/Lukasper42/Symulator/actions/runs/45572610534) and PR CI [run 45572620692](https://github.com/Lukasper42/Symulator/actions/runs/45572620692). The PR workflow's `npm run verify` step completed strict TypeScript checking, production build and the full Node suite: **179 passed, 0 failed**. This is baseline evidence for the unchanged code, not a test of this documentation-only decision.
+- No production source or test file was changed; no local format, typecheck, build or test command was run.
+- Push CI for blocker record commit `9790a107e3498fbf454314e1b653dbab98d02dd1`: [run 45627760925](https://github.com/Lukasper42/Symulator/actions/runs/45627760925) — succeeded.
+- Pull-request CI for the same commit: [run 45627772405](https://github.com/Lukasper42/Symulator/actions/runs/45627772405) — succeeded.
+- Both ran `npm run verify`: strict TypeScript checking, production build and complete Node suite — **179 passed, 0 failed**. These are software checks for the existing code; they do not validate a translational GNC model.
 - No external physical model or parameter source was used; no new scientific or performance claim was introduced.
 - The PR remains open and unmerged. No roadmap exit criterion was marked complete.
 
