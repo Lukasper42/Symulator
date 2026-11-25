@@ -32,3 +32,13 @@ export type {
   RocketVehicleMassState,
   StageSeparationResult,
 } from "./rocket-mass-state.js";
+
+export {
+  advanceCylindricalPropellantTankState,
+  createCylindricalPropellantTankState,
+  CYLINDRICAL_PROPELLANT_TANK_STATE_MODEL_VERSION,
+} from "./cylindrical-propellant-tank-state.js";
+export type {
+  CylindricalPropellantTankState,
+  CylindricalPropellantTankStateAdvanceResult,
+} from "./cylindrical-propellant-tank-state.js";

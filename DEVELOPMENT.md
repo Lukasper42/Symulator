@@ -128,3 +128,14 @@ npm run simulate -- ./mission.json ./mission-result.json
 The command builds the TypeScript package and then runs `scripts/run-mission.mjs`. The input must be a JSON file no larger than 1 MiB. The output path must be new; existing files are rejected rather than overwritten. The result includes the canonical validated configuration, six-DOF integration result, provenance and a versioned telemetry archive.
 
 The archive currently contains only the configured initial state and the solver's actual final state (which may be an explicitly reported terminal event). It does not contain intermediate accepted steps because the current solver result does not expose them. Do not interpret the two endpoints as a densely sampled trajectory. The runner uses the existing Earth COESA-1976, point-mass gravity and six-DOF model assumptions; it does not fetch/authenticate the supplied model source URLs or supply missing physical parameters. The output export is not yet a durable persistence adapter with a restore/migration path.
+
+
+## Piecewise-constant propellant tank state
+
+Use `createCylindricalPropellantTankState(definition, at, fillFraction)` to create an immutable, versioned tank inventory at an explicit `TimeInstant`. The state captures a copy of the tank definition and checks that its stored mass agrees with the static cylindrical liquid-column model.
+
+Use `advanceCylindricalPropellantTankState(state, endAt, massFlowRate)` for one interval during which the externally evaluated mass-flow rate is constant. Supply the actual non-negative `KilogramsPerSecond` value from the engine operating point and an end instant in the same epoch and time standard. Split the interval whenever throttle or engine operating conditions change.
+
+The transition uses `m(t) = m0 - mdot * Δt` until zero. If the tank empties before `endAt`, the returned state's `at` and `depletionAt` are the analytic depletion instant, and `unconsumedDuration` is the part of the requested interval that must not be treated as powered burn. Do not advance the vehicle through that remainder with the same positive mass flow. An already-empty tank reports an immediate depletion boundary. Unrepresentable time or mass decrements are rejected rather than silently discarded.
+
+The model is piecewise-constant-flow inventory bookkeeping over the static `cylindrical-liquid-column-v1` geometry. It does not model engine transients, slosh, acceleration-dependent liquid distribution, exhaust momentum/torque, moving-centre-of-mass dynamics or six-DOF coupling. The solver's constant-inertia limitation remains unchanged.

@@ -56,3 +56,34 @@
 ### Next logical work
 - Define a versioned, deterministic tank fill-state evolution contract from engine mass flow and tank configuration, with explicit time/epoch and depletion behaviour.
 - Before 6-DOF integration, derive the moving-centre-of-mass/open-system rotational equations, including exhaust angular-momentum flux and reference-origin transport, then validate them against independent momentum/angular-momentum cases.
+
+
+## 2026-11-25 — deterministic propellant tank state transition
+
+**Base commit:** `9e707cf474bf144e7f20e3130d6ac84c94df94df`  
+**Implementation commit:** `PENDING_IMPLEMENTATION_SHA`
+
+### Implemented
+- Added `createCylindricalPropellantTankState` and `advanceCylindricalPropellantTankState` to the public `vehicle-models` API.
+- Captures immutable tank geometry, model versions, fill fraction, propellant mass and an explicit `TimeInstant`; later calls cannot silently substitute another tank definition.
+- Applies the analytical constant-flow inventory law `m1 = m0 - mdot × Δt` for each caller-supplied interval.
+- Stops at the analytic depletion instant `t0 + m0/mdot`, returns the empty state at that instant and reports the unconsumed interval to prevent burn propagation beyond depletion.
+- Requires matching epoch/time-standard labels, non-negative finite mass flow, monotonic time and mass/fill consistency.
+- Rejects Float64 intervals that cannot represent a positive mass decrement or depletion time instead of silently losing propellant.
+- Added analytic mass-balance/depletion-time tests, exact-end depletion, zero-flow, empty-state, epoch mismatch, reversed-time, invalid-rate, forged-state and deterministic-repeat tests.
+
+### Scope and scientific limits
+- The state transition assumes mass flow is constant over each supplied interval; the caller must split intervals at throttle or engine operating-point changes.
+- It consumes an externally evaluated engine mass-flow rate. It does not evaluate an engine map or integrate throttle/transient dynamics.
+- Fill fraction is mapped through the existing static uniform-density cylindrical liquid-column model. No slosh, acceleration-dependent free surface, ullage, residual film, fluid flow, or tank deformation is modeled.
+- This is mass-inventory bookkeeping only. It does not update the 6-DOF solver, vehicle centre of mass or inertia, and does not include exhaust linear/angular momentum flux or moving-reference-origin transport.
+- The independent reference is the exact solution of the constant-flow mass conservation ODE over one interval; no vehicle-specific values or external physical data were introduced.
+
+### Verification
+- Local typecheck/build/tests: not run; this execution environment has GitHub API access but no checked-out package runtime.
+- GitHub Actions for the final branch head will be recorded after the commit workflow completes.
+- No browser, benchmark, fluid-dynamics, or integrated variable-mass flight validation was run.
+
+### Next logical work
+- Derive and independently validate the open-system rigid-body rotational equations for a moving centre of mass, including exhaust angular-momentum flux and reference-origin transport.
+- Only after those reference cases pass should time-varying mass properties be considered for 6-DOF integration.

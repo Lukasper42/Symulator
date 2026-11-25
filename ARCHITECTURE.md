@@ -137,3 +137,12 @@ This is a static geometric approximation with a planar free surface normal to th
 The ODE solver is asynchronous. It is deliberately not adapted to the deterministic kernel's synchronous `SimulationModel.advance` contract, and the use case does not claim that a kernel `SimulationRun` was created. The telemetry archive contains two actual snapshots only: the configured initial state and the solver's actual final/event state. No intermediate state is interpolated or invented. Each snapshot contains the vehicle state in the configured inertial frame and provenance for the frame, vehicle, initial state, engine, gravity and atmosphere. The six-DOF baseline's constant body inertia and unpropagated uncertainty are explicit limitations.
 
 The Node CLI is a host adapter, not part of the simulation core. It reads a JSON mission document (maximum 1 MiB), validates it through the application use case, and writes a JSON execution result to a new file. Existing output paths are never overwritten. This export is not a durable repository adapter: there is no automatic reload/migration workflow, and the CLI does not provide pause/resume, UI, or rendering.
+
+
+## Piecewise-constant propellant tank state boundary
+
+The public `vehicle-models` API exposes `createCylindricalPropellantTankState` and `advanceCylindricalPropellantTankState`. A state captures the immutable tank geometry, the `cylindrical-liquid-column-v1` geometry model, an explicit `TimeInstant`, fill fraction and the corresponding propellant mass. An advance accepts the externally evaluated propellant mass-flow rate in kg/s and an explicit end instant. Both instants must share the same epoch label and time standard; no implicit time conversion is performed.
+
+For one interval with constant mass flow, the transition applies the exact mass balance `m1 = m0 - mdot * Δt`, bounded at zero. If depletion occurs inside the requested interval, it returns the exact constant-flow event instant `t0 + m0 / mdot`, timestamps the resulting empty state there, and reports the unconsumed remainder of the requested interval. The caller must stop the burn at that event and must split intervals at every mass-flow change.
+
+This is a deterministic tank inventory transition, not a coupled open-system rigid-body model. It does not evaluate engine maps, infer throttle, model slosh/free-surface acceleration, compute exhaust angular-momentum flux, move the vehicle reference origin, or update six-DOF inertia. The existing six-DOF solver continues to use its documented constant inertia during a burn.

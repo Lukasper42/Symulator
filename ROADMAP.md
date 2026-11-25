@@ -224,3 +224,10 @@ The vehicle-model layer provides deterministic rigid-component mass-property agg
 - Tests cover a known 90-degree target, quaternion sign equivalence, gyroscopic compensation, rate damping, independent axis saturation, invalid inputs, and the six-DOF closed-loop path.
 
 This does **not** complete GNC. The current controller has a fixed attitude target, zero desired angular rate, constant inertia and ideal direct moment application. It does not include guidance trajectory generation, navigation/state estimation, discrete sample timing, sensor/actuator/TVC dynamics, command delays, flexible modes, failure handling or a system-level stability/robustness proof. Saturation can prevent exact gyroscopic cancellation. Gain selection is not certified and must be validated for each vehicle and operating envelope before any engineering use.
+
+
+## Cross-phase propellant tank inventory transition
+
+The vehicle-model layer now provides a versioned, deterministic tank-state transition for piecewise-constant engine mass flow. It captures tank geometry and an explicit epoch/time instant, applies the analytical constant-flow mass balance, and stops exactly at the analytically determined depletion instant instead of consuming beyond zero. The caller supplies the engine mass-flow rate and must split intervals when it changes.
+
+This closes only the tank inventory bookkeeping step. It does **not** complete variable-mass 6-DOF dynamics: the rigid-body solver still uses constant inertia and centre-of-mass reference during a burn, and exhaust linear/angular momentum flux, acceleration-dependent fluid distribution, slosh and independently validated moving-origin equations remain open. Do not connect this state transition to flight propagation as a substitute for those equations.
