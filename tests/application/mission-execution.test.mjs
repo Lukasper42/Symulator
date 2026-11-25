@@ -111,25 +111,40 @@ function missionDocument(overrides = {}) {
   };
 }
 
-test("executes a validated mission and records only actual initial and final states", async () => {
+test("executes a validated mission and records every actual accepted six-DOF state", async () => {
   const result = await executeMissionConfiguration(missionDocument());
 
   assert.equal(result.ok, true, result.ok ? undefined : result.error.message);
   const execution = result.value;
   assert.equal(execution.flight.integration.status, "completed");
   assert.equal(execution.flight.integration.finalAt.elapsed, 10);
-  assert.equal(execution.telemetrySampling, "initial-and-final-only");
-  assert.equal(execution.telemetryArchive.frames.length, 2);
+  assert.equal(execution.telemetrySampling, "initial-and-accepted-step-endpoints");
+  const acceptedStates = execution.flight.integration.acceptedStates;
+  assert.ok(acceptedStates);
+  assert.ok(acceptedStates.length > 2);
+  assert.equal(acceptedStates.length, execution.flight.integration.statistics.acceptedSteps + 1);
+  assert.equal(execution.telemetryArchive.frames.length, acceptedStates.length);
 
-  const [initial, final] = execution.telemetryArchive.frames;
+  const frames = execution.telemetryArchive.frames;
+  const initial = frames[0];
+  const final = frames.at(-1);
   assert.ok(initial);
   assert.ok(final);
   assert.equal(initial.snapshot.sequence, 0);
-  assert.equal(final.snapshot.sequence, 1);
+  assert.equal(final.snapshot.sequence, frames.length - 1);
   assert.equal(initial.snapshot.state.at.elapsed, 0);
   assert.equal(final.snapshot.state.at.elapsed, 10);
   assert.equal(initial.snapshot.state.vehicles[0].vehicleId, "vehicle-application-01");
   assert.equal(final.snapshot.state.vehicles[0].vehicleId, "vehicle-application-01");
+  for (let index = 0; index < frames.length; index += 1) {
+    const frame = frames[index];
+    const propagated = acceptedStates[index];
+    assert.equal(frame.snapshot.state.at.elapsed, propagated.at.elapsed);
+    assert.deepEqual(
+      frame.samples.find((sample) => sample.channelId === "vehicle.position.inertial")?.value.value,
+      { x: propagated.state[0], y: propagated.state[1], z: propagated.state[2] },
+    );
+  }
   assert.ok(Number(final.snapshot.state.vehicles[0].translationalState.position.x) >
     Number(initial.snapshot.state.vehicles[0].translationalState.position.x));
   assert.equal(
@@ -170,10 +185,15 @@ test("reports terminal propellant depletion at the located event time", async ()
   assert.equal(result.value.flight.integration.status, "event");
   assert.equal(result.value.flight.integration.detectedEvent?.id, "propellant-depleted");
   assert.ok(result.value.flight.integration.finalAt.elapsed < 10);
-  assert.equal(result.value.telemetryArchive.frames[1]?.snapshot.state.at.elapsed,
+  const finalFrame = result.value.telemetryArchive.frames.at(-1);
+  assert.equal(finalFrame?.snapshot.state.at.elapsed,
     result.value.flight.integration.finalAt.elapsed);
+  assert.deepEqual(
+    result.value.flight.integration.acceptedStates?.at(-1)?.state,
+    result.value.flight.integration.finalState,
+  );
   assert.equal(
-    result.value.telemetryArchive.frames[1]?.samples.find(
+    finalFrame?.samples.find(
       (sample) => sample.channelId === "vehicle.propellant-mass",
     )?.value.value,
     0,
@@ -214,8 +234,8 @@ test("headless CLI writes a new result file and refuses to overwrite it", async 
     );
     assert.equal(first.status, 0, first.stderr);
     const saved = JSON.parse(await readFile(outputPath, "utf8"));
-    assert.equal(saved.telemetryArchive.frames.length, 2);
-    assert.equal(saved.telemetrySampling, "initial-and-final-only");
+    assert.ok(saved.telemetryArchive.frames.length > 2);
+    assert.equal(saved.telemetrySampling, "initial-and-accepted-step-endpoints");
 
     const second = spawnSync(
       process.execPath,

@@ -15,6 +15,7 @@ export {
 } from "./dormand-prince-54.js";
 export type {
   DetectedIntegrationEvent,
+  DormandPrince54AcceptedState,
   DormandPrince54Checkpoint,
   DormandPrince54Problem,
   DormandPrince54Result,

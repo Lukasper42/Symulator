@@ -109,6 +109,8 @@ export interface SixDofRocketFlightProblem {
   readonly configuration: SixDofRocketFlightConfiguration;
   readonly startAt: TimeInstant;
   readonly endAt: TimeInstant;
+  /** Opt in to retaining the actual accepted ODE states for application telemetry. */
+  readonly recordAcceptedStates?: boolean;
 }
 
 export interface SixDofRocketFlightRun {
@@ -231,6 +233,7 @@ export async function simulateSixDofRocketFlight(
     c.referenceArea <= 0 || c.dragCoefficient < 0 ||
     !Number.isFinite(c.liftCoefficient) ||
     c.gravity.primaryBody !== c.primaryBody ||
+    (problem.recordAcceptedStates !== undefined && typeof problem.recordAcceptedStates !== "boolean") ||
     !isPositiveDefiniteSymmetric(c.inertiaTensorBody) ||
     typeof c.gravity.version !== "string" ||
     typeof c.engine.version !== "string"
@@ -493,6 +496,7 @@ export async function simulateSixDofRocketFlight(
     endAt: problem.endAt,
     system,
     events,
+    ...(problem.recordAcceptedStates === undefined ? {} : { recordAcceptedStates: problem.recordAcceptedStates }),
   }, settings);
   if (!integration.ok) return integration;
 

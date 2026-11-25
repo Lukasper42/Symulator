@@ -69,6 +69,15 @@ export interface DormandPrince54Problem {
   readonly endAt: TimeInstant;
   readonly system: Float64DerivativeSystem;
   readonly events?: readonly IntegrationEvent[];
+  /** Retain the initial state and each accepted step endpoint for downstream sampling. */
+  readonly recordAcceptedStates?: boolean;
+}
+
+export interface DormandPrince54AcceptedState {
+  /** Exact simulation instant associated with this propagated state. */
+  readonly at: TimeInstant;
+  /** Fifth-order propagated state; event termination records the root-located state. */
+  readonly state: readonly number[];
 }
 
 export interface DormandPrince54Checkpoint {
@@ -115,6 +124,13 @@ export interface DormandPrince54Result {
   readonly detectedEvent?: DetectedIntegrationEvent;
   readonly checkpoint: DormandPrince54Checkpoint;
   readonly statistics: DormandPrince54Statistics;
+  /**
+   * Present only when recordAcceptedStates was requested. Contains the
+   * invocation's starting checkpoint followed by accepted endpoints. Rejected
+   * trials are omitted; on event termination the final item is the located root.
+   * History is not stored in restart checkpoints.
+   */
+  readonly acceptedStates?: readonly DormandPrince54AcceptedState[];
 }
 
 interface MutableCounters {
@@ -648,6 +664,7 @@ export async function integrateDormandPrince54(
     endAt: problem.endAt,
     system: problem.system,
     ...(problem.events === undefined ? {} : { events: problem.events }),
+    ...(problem.recordAcceptedStates === undefined ? {} : { recordAcceptedStates: problem.recordAcceptedStates }),
   }, requestedSettings);
 }
 
@@ -657,6 +674,7 @@ export async function resumeDormandPrince54(
     readonly endAt: TimeInstant;
     readonly system: Float64DerivativeSystem;
     readonly events?: readonly IntegrationEvent[];
+    readonly recordAcceptedStates?: boolean;
   },
   requestedSettings: DormandPrince54Settings,
 ): Promise<Result<DormandPrince54Result, DomainError>> {
@@ -686,7 +704,8 @@ export async function resumeDormandPrince54(
     ].every(validCounters) ||
     !Number.isFinite(checkpoint.nextStepSeconds) ||
     checkpoint.nextStepSeconds < settings.minimumStep ||
-    checkpoint.nextStepSeconds > settings.maximumStep
+    checkpoint.nextStepSeconds > settings.maximumStep ||
+    (input.recordAcceptedStates !== undefined && typeof input.recordAcceptedStates !== "boolean")
   ) {
     return err(integrationError("Checkpoint method, version, state dimension, or settings do not match this integration request."));
   }
@@ -714,6 +733,10 @@ export async function resumeDormandPrince54(
     lastAcceptedStepSeconds: 0,
     maximumObservedErrorNorm: 0,
   };
+  const acceptedStates: DormandPrince54AcceptedState[] | undefined =
+    input.recordAcceptedStates === true
+      ? [Object.freeze({ at: copyInstant(at), state: immutableState(state) })]
+      : undefined;
   const startValues = new Map<string, number>();
   for (const event of events.value) {
     const evaluated = eventValue(event, at, state, counters);
@@ -736,7 +759,7 @@ export async function resumeDormandPrince54(
       eventRootIterations: counters.eventRootIterations,
     }, requestedSettings);
     if (!resultCheckpoint.ok) return resultCheckpoint;
-    return ok(makeResult("completed", state, at, undefined, resultCheckpoint.value, counters, nextStep));
+    return ok(makeResult("completed", state, at, undefined, resultCheckpoint.value, counters, nextStep, acceptedStates));
   }
 
   while (at.elapsed < input.endAt.elapsed) {
@@ -853,12 +876,20 @@ export async function resumeDormandPrince54(
         terminal: first.event.terminal,
         rootIterations: first.iterations,
       });
-      return ok(makeResult("event", first.state, first.at, detected, eventCheckpoint.value, counters, proposedNext));
+      acceptedStates?.push(Object.freeze({
+        at: copyInstant(first.at),
+        state: immutableState(first.state),
+      }));
+      return ok(makeResult("event", first.state, first.at, detected, eventCheckpoint.value, counters, proposedNext, acceptedStates));
     }
 
     state = trial.value.state;
     at = stepEndAt;
     firstDerivative = trial.value.endDerivative;
+    acceptedStates?.push(Object.freeze({
+      at: copyInstant(at),
+      state: immutableState(state),
+    }));
     nextStep = Math.min(settings.maximumStep, Math.max(settings.minimumStep, h * stepFactor(trial.value.errorNorm, settings)));
   }
 
@@ -875,7 +906,7 @@ export async function resumeDormandPrince54(
     eventRootIterations: counters.eventRootIterations,
   }, requestedSettings);
   if (!finalCheckpoint.ok) return finalCheckpoint;
-  return ok(makeResult("completed", state, at, undefined, finalCheckpoint.value, counters, nextStep));
+  return ok(makeResult("completed", state, at, undefined, finalCheckpoint.value, counters, nextStep, acceptedStates));
 }
 
 function makeResult(
@@ -886,6 +917,7 @@ function makeResult(
   checkpoint: DormandPrince54Checkpoint,
   counters: MutableCounters,
   nextStep: number,
+  acceptedStates: readonly DormandPrince54AcceptedState[] | undefined,
 ): DormandPrince54Result {
   return Object.freeze({
     status,
@@ -893,6 +925,7 @@ function makeResult(
     finalAt: copyInstant(at),
     ...(detectedEvent === undefined ? {} : { detectedEvent }),
     checkpoint,
+    ...(acceptedStates === undefined ? {} : { acceptedStates: Object.freeze(acceptedStates.slice()) }),
     statistics: Object.freeze({
       acceptedSteps: counters.acceptedSteps,
       rejectedSteps: counters.rejectedSteps,

@@ -8,6 +8,8 @@ import {
 } from "../flight-dynamics/index.js";
 import type { SixDofRocketFlightConfiguration, SixDofRocketFlightRun } from "../flight-dynamics/index.js";
 import { DORMAND_PRINCE_54_METHOD } from "../numerical-integration/index.js";
+import type { DormandPrince54AcceptedState } from "../numerical-integration/index.js";
+import { normalizeQuaternion } from "../mathematics/index.js";
 import { createPointMassGravityModel } from "../orbital-mechanics/index.js";
 import { createInMemoryTelemetryRecorder } from "../telemetry/index.js";
 import type { TelemetryArchive, TelemetryFrame, TelemetrySample, TelemetryValue } from "../telemetry/index.js";
@@ -19,8 +21,8 @@ export interface MissionExecutionResult {
   readonly warnings: readonly string[];
   readonly flight: SixDofRocketFlightRun;
   readonly telemetryArchive: TelemetryArchive;
-  /** The current ODE API exposes the initial and final state, not every accepted step. */
-  readonly telemetrySampling: "initial-and-final-only";
+  /** One actual telemetry frame for the initial state and every accepted ODE endpoint. */
+  readonly telemetrySampling: "initial-and-accepted-step-endpoints";
 }
 
 interface VehicleStateInput {
@@ -64,7 +66,7 @@ function createSnapshot(
   configuration: MissionConfiguration,
   vehicle: VehicleState,
   sequence: number,
-  stateKind: "initial" | "final",
+  stateKind: "initial" | "intermediate" | "final",
   flight?: SixDofRocketFlightRun,
 ): SimulationSnapshot {
   const missionMetadata: JsonObject = Object.freeze({
@@ -187,6 +189,99 @@ function createTelemetryFrame(
   }));
 }
 
+function sameInstant(left: TimeInstant, right: TimeInstant): boolean {
+  return left.epoch.iso8601 === right.epoch.iso8601 &&
+    left.epoch.standard === right.epoch.standard &&
+    left.elapsed === right.elapsed;
+}
+
+function createAcceptedStateTelemetryFrame(
+  configuration: MissionConfiguration,
+  acceptedState: DormandPrince54AcceptedState,
+  sequence: number,
+  isFinal: boolean,
+  flight: SixDofRocketFlightRun,
+): Result<TelemetryFrame, DomainError> {
+  const index = SIX_DOF_ROCKET_STATE_INDEX;
+  const state = acceptedState.state;
+  if (state.length !== index.dimension || !state.every(Number.isFinite)) {
+    return err(Object.freeze({
+      name: "DomainError",
+      code: "simulation.invalid-state",
+      message: "Accepted six-DOF telemetry state must contain fourteen finite components.",
+    }));
+  }
+
+  const rawPropellantMass = state[index.propellantMass]!;
+  const propellantTolerance = configuration.integrator.absoluteTolerances[index.propellantMass]!;
+  if (rawPropellantMass < -propellantTolerance ||
+      rawPropellantMass > Number(configuration.vehicle.initialPropellantMass) + propellantTolerance) {
+    return err(Object.freeze({
+      name: "DomainError",
+      code: "simulation.invalid-state",
+      message: "Accepted telemetry propellant mass is outside the configured physical bounds.",
+    }));
+  }
+  // A root-located depletion state may differ from zero by at most its declared
+  // component absolute tolerance; only that numerical residual is projected to zero.
+  const propellantMass = Math.max(0, rawPropellantMass);
+  const totalMass = Number(configuration.vehicle.dryMass) +
+    Number(configuration.vehicle.payloadMass) + propellantMass;
+  const radius = Math.hypot(
+    state[index.positionX]!,
+    state[index.positionY]!,
+    state[index.positionZ]!,
+  );
+  const altitude = radius - Number(configuration.environment.referenceRadius);
+  if (!Number.isFinite(totalMass) || totalMass <= 0 ||
+      !Number.isFinite(radius) || radius <= 0 || !Number.isFinite(altitude)) {
+    return err(Object.freeze({
+      name: "DomainError",
+      code: "simulation.invalid-state",
+      message: "Accepted telemetry state cannot be represented as finite vehicle mass and altitude.",
+    }));
+  }
+
+  const attitude = normalizeQuaternion({
+    x: state[index.attitudeX]!,
+    y: state[index.attitudeY]!,
+    z: state[index.attitudeZ]!,
+    w: state[index.attitudeW]!,
+  });
+  if (!attitude.ok) return attitude;
+
+  const vehicle = createVehicleState(configuration, {
+    at: acceptedState.at,
+    position: Object.freeze({
+      x: si.meters(state[index.positionX]!),
+      y: si.meters(state[index.positionY]!),
+      z: si.meters(state[index.positionZ]!),
+    }),
+    velocity: Object.freeze({
+      x: si.metersPerSecond(state[index.velocityX]!),
+      y: si.metersPerSecond(state[index.velocityY]!),
+      z: si.metersPerSecond(state[index.velocityZ]!),
+    }),
+    attitude: attitude.value,
+    angularVelocity: Object.freeze({
+      x: si.radiansPerSecond(state[index.angularVelocityX]!),
+      y: si.radiansPerSecond(state[index.angularVelocityY]!),
+      z: si.radiansPerSecond(state[index.angularVelocityZ]!),
+    }),
+    mass: si.kilograms(totalMass),
+  });
+  const stateKind = sequence === 0 ? "initial" : isFinal ? "final" : "intermediate";
+  return createTelemetryFrame(
+    configuration,
+    vehicle,
+    sequence,
+    stateKind,
+    propellantMass,
+    altitude,
+    isFinal ? flight : undefined,
+  );
+}
+
 /**
  * Execute a validated Earth single-burn mission outside the synchronous
  * deterministic-kernel model contract. The ODE solver is asynchronous and
@@ -241,71 +336,73 @@ export async function executeMissionConfiguration(
       configuration: flightConfiguration,
       startAt: configuration.simulation.startAt,
       endAt: configuration.simulation.endAt,
+      recordAcceptedStates: true,
     }, configuration.integrator);
     if (!flight.ok) return flight;
 
-    const initialRadius = Math.hypot(
-      Number(vehicle.initialPositionInertial.x),
-      Number(vehicle.initialPositionInertial.y),
-      Number(vehicle.initialPositionInertial.z),
-    );
-    const initialAltitude = initialRadius - Number(configuration.environment.referenceRadius);
-    const finalPropellantMass =
-      Number(flight.value.finalMass) -
-      Number(vehicle.dryMass) -
-      Number(vehicle.payloadMass);
-    if (!Number.isFinite(initialAltitude) || !Number.isFinite(finalPropellantMass) ||
-        finalPropellantMass < 0) {
+    const acceptedStates = flight.value.integration.acceptedStates;
+    if (acceptedStates === undefined || acceptedStates.length === 0 ||
+        acceptedStates.length !== flight.value.integration.statistics.acceptedSteps + 1) {
       return err(Object.freeze({
         name: "DomainError",
         code: "simulation.invalid-state",
-        message: "Six-DOF result could not be represented as finite mission telemetry.",
+        message: "Six-DOF integration did not return a complete accepted-state history for telemetry.",
       }));
     }
-
-    const initialVehicle = createVehicleState(configuration, {
-      at: configuration.simulation.startAt,
-      position: vehicle.initialPositionInertial,
-      velocity: vehicle.initialVelocityInertial,
-      attitude: vehicle.initialAttitudeBodyToInertial,
-      angularVelocity: vehicle.initialAngularVelocityBody,
-      mass: flight.value.initialMass,
-    });
-    const finalVehicle = createVehicleState(configuration, {
-      at: flight.value.integration.finalAt,
-      position: flight.value.finalPositionInertial,
-      velocity: flight.value.finalVelocityInertial,
-      attitude: flight.value.finalAttitudeBodyToInertial,
-      angularVelocity: flight.value.finalAngularVelocityBody,
-      mass: flight.value.finalMass,
-    });
-
-    const initialFrame = createTelemetryFrame(
-      configuration, initialVehicle, 0, "initial",
-      Number(vehicle.initialPropellantMass), initialAltitude,
-    );
-    if (!initialFrame.ok) return initialFrame;
-    const finalFrame = createTelemetryFrame(
-      configuration, finalVehicle, 1, "final",
-      finalPropellantMass, Number(flight.value.finalAltitude), flight.value,
-    );
-    if (!finalFrame.ok) return finalFrame;
+    const firstState = acceptedStates[0]!;
+    const lastState = acceptedStates[acceptedStates.length - 1]!;
+    if (!sameInstant(firstState.at, configuration.simulation.startAt) ||
+        !sameInstant(lastState.at, flight.value.integration.finalAt) ||
+        lastState.state.length !== flight.value.integration.finalState.length ||
+        !lastState.state.every((value, index) => value === flight.value.integration.finalState[index])) {
+      return err(Object.freeze({
+        name: "DomainError",
+        code: "simulation.invalid-state",
+        message: "Accepted-state history does not match the requested start and committed integration result.",
+      }));
+    }
+    for (let index = 0; index < acceptedStates.length; index += 1) {
+      const current = acceptedStates[index]!;
+      if (current.at.epoch.iso8601 !== configuration.simulation.startAt.epoch.iso8601 ||
+          current.at.epoch.standard !== configuration.simulation.startAt.epoch.standard) {
+        return err(Object.freeze({
+          name: "DomainError",
+          code: "simulation.invalid-state",
+          message: "Accepted-state telemetry changed the mission epoch or time standard.",
+        }));
+      }
+      if (index > 0 && current.at.elapsed <= acceptedStates[index - 1]!.at.elapsed) {
+        return err(Object.freeze({
+          name: "DomainError",
+          code: "simulation.invalid-state",
+          message: "Accepted-state telemetry instants must be strictly increasing.",
+        }));
+      }
+    }
 
     const recorder = createInMemoryTelemetryRecorder(
       configuration.simulation.simulationId,
       configuration.simulation.scenarioId,
     );
-    const initialSaved = await recorder.publish(initialFrame.value);
-    if (!initialSaved.ok) return initialSaved;
-    const finalSaved = await recorder.publish(finalFrame.value);
-    if (!finalSaved.ok) return finalSaved;
+    for (let sequence = 0; sequence < acceptedStates.length; sequence += 1) {
+      const frame = createAcceptedStateTelemetryFrame(
+        configuration,
+        acceptedStates[sequence]!,
+        sequence,
+        sequence === acceptedStates.length - 1,
+        flight.value,
+      );
+      if (!frame.ok) return frame;
+      const saved = await recorder.publish(frame.value);
+      if (!saved.ok) return saved;
+    }
 
     return ok(Object.freeze({
       configuration,
       warnings: validation.value.warnings,
       flight: flight.value,
       telemetryArchive: recorder.archive(),
-      telemetrySampling: "initial-and-final-only" as const,
+      telemetrySampling: "initial-and-accepted-step-endpoints" as const,
     }));
   } catch (cause) {
     return err(Object.freeze({
