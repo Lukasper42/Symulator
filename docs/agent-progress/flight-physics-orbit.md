@@ -81,7 +81,11 @@
 
 ### Verification
 - Local typecheck/build/tests: not run; this execution environment has GitHub API access but no checked-out package runtime.
-- GitHub Actions for the final branch head will be recorded after the commit workflow completes.
+- GitHub Actions verification on code-complete head `64df01e0e9db421d2109194b1d7505333978922f`:
+  - Push CI: [run 45572392287](https://github.com/Lukasper42/Symulator/actions/runs/45572392287) — succeeded.
+  - Pull-request CI: [run 45572398091](https://github.com/Lukasper42/Symulator/actions/runs/45572398091) — succeeded.
+  - Both ran `npm run verify`: strict TypeScript typecheck, production build and full Node suite — **179 passed, 0 failed**.
+- The final progress-record synchronization is documentation-only; no source or test code changed after the verified code-complete head.
 - No browser, benchmark, fluid-dynamics, or integrated variable-mass flight validation was run.
 
 ### Next logical work
