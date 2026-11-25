@@ -108,3 +108,37 @@ The current branch already contains a fixed-attitude quaternion PD controller an
 ### Next open step
 
 Define translational guidance and navigation state contracts only after the mission trajectory representation, reference frame/time contract and estimator measurement/uncertainty sources are explicit. Do not invent sensor noise, covariance or trajectory data. Keep TVC-to-six-DOF coupling blocked until verified nozzle geometry and vehicle-specific actuator data exist.
+
+## 2026-11-25 — translational GNC entry gate (blocked; no speculative interface)
+
+**Inspected branch HEAD:** `1a73fa2178a60afa4bcd02dd91a85094f55e7630`  
+**Decision:** No translational guidance/navigation API or controller was added in this run. The repository does not yet define the trajectory and navigation measurement contracts that such an API would have to preserve.
+
+### Repository evidence
+
+- `src/mission-analysis/contracts.ts`: `MissionExecutionPlan` represents ordered mission phases, positive durations, optional phase-boundary events, solver settings and data-source references. It contains no time-indexed desired position/velocity trajectory, trajectory interpolation policy, target frame, or trajectory validity contract.
+- `src/mission-analysis/mission-runner.ts`: mission execution schedules registered events at phase end instants and advances the deterministic runtime by phase duration. It does not generate or interpolate a flight trajectory.
+- `README.md`: the headless mission input is explicitly bounded to an Earth-only, single-burn configuration. Its telemetry export contains actual initial and final states, not a sampled guidance path.
+- `src/guidance-control/attitude-gnc-boundary.ts`: `AttitudeNavigationEstimate` is attitude-only (body-to-inertial quaternion and body angular rate). It has a timestamp and coarse valid/degraded/invalid quality, but no translational state, sensor measurements, estimator state, covariance, uncertainty model, or measurement provenance.
+- `src/flight-dynamics/six-dof-rocket-flight.ts`: the 14-component 6-DOF state contains translational position/velocity, but this is the propagated plant state, not an independently produced navigation estimate. The reference model retains a fixed configured thrust axis and constant body inertia during a burn.
+- `src/guidance-control/tvc-gimbal-actuator.ts`: the standalone two-axis rate law has generalized pitch/yaw coordinates only; it does not define nozzle rotation order, thrust-vector mapping, vehicle geometry, or vehicle-identified actuator parameters.
+- `src/vehicle-models/cylindrical-propellant-tank-state.ts` and `src/vehicle-models/mass-properties.ts`: the new tank state advances inventory under caller-supplied piecewise-constant mass flow, while mass-property aggregation is a rigid-component calculation. Neither supplies moving-centre-of-mass variable-mass 6-DOF equations or exhaust momentum-flux terms.
+
+### Exact prerequisites to unblock the next translational GNC increment
+
+1. **Guidance source contract:** a versioned, time-tagged reference-state representation with explicitly named position/velocity components, units, central body, frame and origin, epoch/time standard, validity interval, interpolation/extrapolation behavior, source provenance and uncertainty semantics. Optional acceleration must be defined only if the selected guidance method requires it.
+2. **Navigation source contract:** the selected measurement sources and estimator model, including sensor/reference frames, measurement timestamps and latency handling, state definition, uncertainty/covariance representation, quality/fault states and source/version provenance. Independent reference data and acceptance tolerances must be identified before implementation.
+3. **Control/plant contract before closed-loop coupling:** vehicle-specific actuator geometry and parameters, a defined thrust-vector rotation sequence, and an integrated actuator state. Variable-mass coupling must remain separate until moving-origin and mass-flux equations have independent reference cases.
+
+The missing items are not safely inferable from the current mission phase schedule or from the simulator's own propagated truth state. Using truth as a navigation estimate, inventing sensor noise/covariance, or choosing an undocumented trajectory interpolation policy would create a misleading GNC contract. Therefore the correct result for this run is a documented entry blocker, not placeholder TypeScript.
+
+### Verification and scope
+
+- No production source or test file was changed; no local format, typecheck, build or test command was run.
+- The inspected base HEAD `1a73fa2178a60afa4bcd02dd91a85094f55e7630` had successful push CI [run 45572610534](https://github.com/Lukasper42/Symulator/actions/runs/45572610534) and PR CI [run 45572620692](https://github.com/Lukasper42/Symulator/actions/runs/45572620692). The PR workflow's `npm run verify` step completed strict TypeScript checking, production build and the full Node suite: **179 passed, 0 failed**. This is baseline evidence for the unchanged code, not a test of this documentation-only decision.
+- No external physical model or parameter source was used; no new scientific or performance claim was introduced.
+- The PR remains open and unmerged. No roadmap exit criterion was marked complete.
+
+### Next open step
+
+Obtain and approve the trajectory reference schema and the navigation measurement/estimator source contract. Then implement one translational Guidance/Navigation boundary with explicit frame/time/uncertainty semantics and independent reference tests. Keep vehicle-coupled TVC and variable-mass staging blocked until their separate physical prerequisites are met.
