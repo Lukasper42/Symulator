@@ -179,6 +179,8 @@ test("rejects duplicate vehicle IDs and malformed archive sequences", async () =
 test("rejects non-finite snapshot position data at the archive boundary", async () => {
   const valid = await archiveOf([telemetryFrame(0, 0)]);
   const original = valid.frames[0];
+  const invalidVehicle = vehicle();
+  invalidVehicle.translationalState.position = { x: Number.NaN, y: 0, z: 0 };
   const malformed = {
     ...valid,
     frames: [{
@@ -187,7 +189,7 @@ test("rejects non-finite snapshot position data at the archive boundary", async 
         ...original.snapshot,
         state: {
           ...original.snapshot.state,
-          vehicles: [vehicle({ position: { x: Number.NaN, y: 0, z: 0 } })],
+          vehicles: [invalidVehicle],
         },
       },
     }],

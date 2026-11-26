@@ -3,8 +3,9 @@ import type { DomainError, Result, TimeInstant } from "../foundation/index.js";
 import { normalizeQuaternion } from "../mathematics/index.js";
 import { restoreTelemetryArchive } from "../telemetry/index.js";
 import type { TelemetryArchive, TelemetryFrame } from "../telemetry/index.js";
-import type { VehicleState } from "../vehicle-models/index.js";
 import type { VisualEntity, VisualizationFrame } from "./contracts.js";
+
+type SnapshotVehicle = TelemetryFrame["snapshot"]["state"]["vehicles"][number];
 
 const UNIT_QUATERNION_NORM_TOLERANCE = 32 * Number.EPSILON;
 
@@ -26,7 +27,7 @@ function sameInstant(left: TimeInstant, right: TimeInstant): boolean {
 }
 
 function projectVehicle(
-  vehicle: VehicleState,
+  vehicle: SnapshotVehicle,
   at: TimeInstant,
   sequence: number,
 ): Result<VisualEntity, DomainError> {
@@ -44,7 +45,7 @@ function projectVehicle(
   const position = vehicle.translationalState?.position;
   if (typeof position !== "object" || position === null ||
       ![position.x, position.y, position.z].every(Number.isFinite)) {
-    return err(failure("Visualization requires finite inertial position components in metres.", "simulation.invalid-state"));
+    return err(failure("Visualization requires finite position components in the declared reference frame.", "simulation.invalid-state"));
   }
 
   const attitude = vehicle.attitude;

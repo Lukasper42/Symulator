@@ -46,6 +46,7 @@ export interface VehicleState {
   readonly referenceFrame: ReferenceFrameId;
   readonly translationalState: CartesianStateVector;
   readonly massProperties: MassProperties;
+  /** Active right-handed scalar-last Hamilton rotation from body axes into referenceFrame axes. */
   readonly attitude?: UnitQuaternion;
   readonly angularVelocity?: Vector3<RadiansPerSecond>;
   readonly relativeVelocity?: Vector3<MetersPerSecond>;
