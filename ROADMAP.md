@@ -174,7 +174,8 @@ Exit condition: mission inputs, solver/model/data provenance, phase-boundary eve
 ### Implemented second increment
 
 - implemented a headless schema-v1 mission use case that maps validated configuration to the six-DOF solver outside the synchronous deterministic-kernel contract, with a dependency-free Node CLI;
-- the mission use case opts into optional Dormand–Prince accepted-state history and archives the initial state plus each accepted fifth-order endpoint; event termination records the located root, not the overshooting trial endpoint. This is a non-uniform sample sequence, not dense output.
+- the mission use case opts into optional Dormand–Prince accepted-state history and archives the initial state plus each accepted fifth-order endpoint; event termination records the located root, not the overshooting trial endpoint. This is a non-uniform sample sequence, not dense output;
+- `projectTelemetryArchive` validates an archived telemetry sequence and maps each time-matched vehicle snapshot into an immutable renderer-neutral pose while preserving the declared reference frame, SI-metre position, scalar-last body-to-reference-frame attitude and exact simulation instant; it rejects missing/invalid poses and performs no interpolation or wall-clock animation.
 
 ### Remaining Phase 6 work
 

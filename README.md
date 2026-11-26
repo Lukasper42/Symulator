@@ -2,7 +2,7 @@
 
 Symulator is a modular foundation for a future civil-aerospace simulation platform. It is being developed as scientific engineering software: verified behavior and explicit limitations take priority over demonstrations or feature count.
 
-The development branch contains an executable deterministic simulation kernel, numerical ODE integration, bounded physical vehicle/environment models, a coupled six-degree-of-freedom rigid-body rocket-flight baseline, time-tagged attitude Guidance/Navigation/Control handoff contracts, bounded fixed-attitude regulation and a standalone two-axis TVC actuator-rate model, and Phase 5 mission/telemetry/trajectory-analysis workflows. Phase 6 now includes a headless Node.js mission runner that validates a versioned mission document, executes the six-DOF reference model, and exports initial/final telemetry, alongside the host-independent application composition API. The repository is not yet a complete interactive or flight-qualified mission simulator: concrete UI/3D adapters, durable persistence, trajectory guidance, navigation/sensor estimation, vehicle-coupled autopilot/TVC actuation, validated vehicle-specific databases, variable-mass inertia, automated physical staging, higher-fidelity environment models, and independent real-vehicle flight validation remain future work.
+The development branch contains an executable deterministic simulation kernel, numerical ODE integration, bounded physical vehicle/environment models, a coupled six-degree-of-freedom rigid-body rocket-flight baseline, time-tagged attitude Guidance/Navigation/Control handoff contracts, bounded fixed-attitude regulation and a standalone two-axis TVC actuator-rate model, and Phase 5 mission/telemetry/trajectory-analysis workflows. Phase 6 now includes a headless Node.js mission runner that validates a versioned mission document, executes the six-DOF reference model, exports accepted-step telemetry, and projects telemetry archives into renderer-neutral vehicle poses, alongside the host-independent application composition API. The repository is not yet a complete interactive or flight-qualified mission simulator: concrete UI/3D adapters, durable persistence, trajectory guidance, navigation/sensor estimation, vehicle-coupled autopilot/TVC actuation, validated vehicle-specific databases, variable-mass inertia, automated physical staging, higher-fidelity environment models, and independent real-vehicle flight validation remain future work.
 
 ## Current implementation
 
@@ -28,6 +28,7 @@ Included on the development branch:
 - bounded fixed-attitude quaternion PD regulation and a standalone continuous two-axis TVC actuator-rate law with explicit angle/rate/time-constant limits; these are not yet coupled into a vehicle's nozzle/thrust-vector dynamics;
 - an ideal momentum-conserving stage-separation impulse calculation that maps a requested body-frame relative stage-separation velocity into inertial velocity increments for both bodies;
 - append-only in-memory telemetry recording with schema-versioned archives, sequence/time validation, immutable snapshots, channel queries and sequential replay;
+- renderer-neutral telemetry-to-pose projection that preserves each vehicle's declared frame, SI position, quaternion convention and exact simulation instant;
 - frame-explicit trajectory analysis for altitude/speed/path metrics and time-aligned comparison of two sampled trajectories;
 - deterministic mission phase orchestration with caller-registered event handlers at exact phase boundaries;
 - replay manifests binding scenario, phase schedule, solver settings, kernel/model versions and external data-source references;
@@ -69,3 +70,10 @@ Prerequisite: Node.js 22 or newer and npm.
     npm run verify
 
 npm run verify runs strict TypeScript checking, compiles the production package, and executes the complete built-in Node.js suite, including physical-model reference cases. npm test builds the package and runs the tests independently.
+
+
+## Renderer-neutral visualization data
+
+The `visualization-3d` module exports `projectTelemetryArchive`. It validates/restores a telemetry archive and creates one immutable visualization frame per recorded telemetry frame, with one entity per vehicle snapshot. Positions remain in metres and in their declared reference frame; attitude must be explicitly present and unit-normalized. Simulation time is copied from the source snapshot, and the original telemetry frame is retained for inspection.
+
+The adapter performs no coordinate transform, axis remapping, interpolation or wall-clock animation. It is suitable as a data boundary for a future renderer, but it does not itself render a scene or provide a camera, UI, GPU integration or continuous/dense trajectory output. The accepted solver endpoints remain adaptive, non-uniform samples.

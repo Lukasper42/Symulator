@@ -8,6 +8,7 @@ import test from "node:test";
 import { US_STANDARD_ATMOSPHERE_1976 } from "../../dist/atmospheric-models/index.js";
 import { executeMissionConfiguration } from "../../dist/application/index.js";
 import { restoreTelemetryArchive } from "../../dist/telemetry/index.js";
+import { projectTelemetryArchive } from "../../dist/visualization-3d/index.js";
 
 const referenceRadius = Number(US_STANDARD_ATMOSPHERE_1976.earthReferenceRadius);
 
@@ -159,6 +160,22 @@ test("executes a validated mission and records every actual accepted six-DOF sta
   const restored = await restoreTelemetryArchive(execution.telemetryArchive);
   assert.equal(restored.ok, true);
   assert.deepEqual(restored.value.archive(), execution.telemetryArchive);
+
+  const visualization = await projectTelemetryArchive(execution.telemetryArchive);
+  assert.equal(visualization.ok, true, visualization.ok ? undefined : visualization.error.message);
+  assert.equal(visualization.value.length, frames.length);
+  for (let index = 0; index < frames.length; index += 1) {
+    const sourceFrame = frames[index];
+    const visualFrame = visualization.value[index];
+    const sourceVehicle = sourceFrame.snapshot.state.vehicles[0];
+    const entity = visualFrame.entities[0];
+    assert.equal(visualFrame.at.elapsed, sourceFrame.snapshot.state.at.elapsed);
+    assert.equal(entity.referenceFrame, sourceVehicle.referenceFrame);
+    assert.deepEqual(entity.position, sourceVehicle.translationalState.position);
+    for (const component of ["x", "y", "z", "w"]) {
+      assert.ok(Math.abs(entity.orientation[component] - sourceVehicle.attitude[component]) < 1e-14);
+    }
+  }
 });
 
 test("reports terminal propellant depletion at the located event time", async () => {

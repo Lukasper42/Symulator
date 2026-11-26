@@ -120,7 +120,7 @@ The validator rejects unsupported schema versions, missing fields, unsafe proven
 
 The schema records `uncertaintyModel: "not-propagated"` because the current flight model does not propagate uncertainty. The initial altitude is checked against the atmosphere model's geometric-altitude envelope, but the validator cannot guarantee the complete trajectory remains inside that envelope. The model's atmosphere source and version are taken from `US_STANDARD_ATMOSPHERE_1976`; its reference radius is enforced exactly to avoid mixing incompatible altitude datums.
 
-This is a validated configuration boundary only. It does not yet instantiate the deterministic runtime, map the configuration to a runnable flight-dynamics use case, persist documents, provide a host UI, or render 3D scenes. Those adapters remain outside the simulation core and must be added with independent end-to-end tests.
+Schema v1 remains a narrow Earth single-burn input contract, not a general mission editor or mission sequencer. Its application mapping and headless execution are described below. It does not provide durable document storage, an interactive host UI, or a concrete rendering engine.
 
 ## Propellant-tank mass-property boundary
 
@@ -150,3 +150,12 @@ The public `vehicle-models` API exposes `createCylindricalPropellantTankState` a
 For one interval with constant mass flow, the transition applies the exact mass balance `m1 = m0 - mdot * Δt`, bounded at zero. If depletion occurs inside the requested interval, it returns the exact constant-flow event instant `t0 + m0 / mdot`, timestamps the resulting empty state there, and reports the unconsumed remainder of the requested interval. The caller must stop the burn at that event and must split intervals at every mass-flow change.
 
 This is a deterministic tank inventory transition, not a coupled open-system rigid-body model. It does not evaluate engine maps, infer throttle, model slosh/free-surface acceleration, compute exhaust angular-momentum flux, move the vehicle reference origin, or update six-DOF inertia. The existing six-DOF solver continues to use its documented constant inertia during a burn.
+
+
+## Renderer-neutral telemetry pose projection
+
+The public `visualization-3d` API exposes `projectTelemetryArchive`. It first restores the supplied `telemetry-archive-v1` through the telemetry validator, then emits exactly one `VisualizationFrame` for each archived telemetry frame. Every snapshot vehicle becomes one `VisualEntity`; duplicate vehicle IDs within a frame, missing attitudes, non-finite position components, non-unit quaternions beyond a 32-ULP norm tolerance, and vehicle/snapshot time mismatches are rejected rather than defaulted.
+
+The projector copies the vehicle position in metres and retains its declared `ReferenceFrameId`; it performs no axis swap, origin shift, unit conversion beyond applying the SI metre brand, or frame transformation. The orientation contract is an active, right-handed, scalar-last Hamilton rotation from vehicle body axes into the entity's declared reference-frame axes. The current six-DOF mission snapshots supply body-to-inertial attitudes. The adapter only renormalizes quaternion round-off within the stated norm tolerance; it rejects a materially non-unit input. The exact source telemetry frame remains attached to each visualization frame.
+
+`VisualizationFrame.at` is the source snapshot's `TimeInstant`, not wall-clock time. The projection preserves the archive's existing adaptive sample times and does not resample, interpolate, smooth, extrapolate, or create a continuous trajectory. A renderer may draw the supplied samples as a polyline only and must keep each entity's declared reference frame explicit. This is a data adapter, not a renderer, camera, scene graph, coordinate transform, or claim of visual/physical accuracy.

@@ -14,12 +14,14 @@ export interface VisualEntity {
   readonly id: string;
   readonly referenceFrame: ReferenceFrameId;
   readonly position: Vector3<Meters>;
+  /** Active right-handed scalar-last Hamilton rotation from body axes into referenceFrame axes. */
   readonly orientation: UnitQuaternion;
   readonly scale?: Dimensionless;
   readonly metadata: Readonly<Record<string, string>>;
 }
 
 export interface VisualizationFrame {
+  /** Exact simulation instant from the source snapshot; never a wall-clock timestamp. */
   readonly at: TimeInstant;
   readonly sourceTelemetry: TelemetryFrame;
   readonly entities: readonly VisualEntity[];

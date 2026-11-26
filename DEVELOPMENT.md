@@ -147,3 +147,10 @@ The model is piecewise-constant-flow inventory bookkeeping over the static `cyli
 ## Mission phase endpoint normalization
 
 `executeMissionPlan` requires the ordered positive SI phase durations to cover the requested elapsed run interval within its Float64 summation tolerance. To preserve the exact requested final instant, the runner normalizes only the last phase duration to the end instant minus the sum of all preceding phases. That normalized duration must itself remain finite and strictly positive. A schedule whose last positive input duration would round to zero or become negative is rejected with `simulation.invalid-time` before the runtime run is created; it is not silently dropped or converted into a zero-length transition.
+
+
+## Renderer-neutral visualization projection
+
+Call `projectTelemetryArchive(archive)` from `visualization-3d` to validate and project a `telemetry-archive-v1` into an immutable array of `VisualizationFrame` values. The operation returns a `Result`; handle errors instead of dropping invalid vehicles. Each archived snapshot contributes exactly one visualization frame, and each vehicle contributes one entity with its original `ReferenceFrameId`, SI-metre position and active right-handed scalar-last Hamilton body-to-reference-frame quaternion.
+
+The vehicle state instant must exactly match the snapshot instant. An explicit attitude is required and must be unit length within 32 Float64 ULPs of one; only that round-off is normalized. Position components must be finite and vehicle IDs unique within a frame. The adapter validates/restores the archive before projection, preserves the original telemetry frame, and does not convert frames, swap axes, resample, interpolate or consult wall time. Empty archives produce empty frame arrays. This output is renderer-neutral; no WebGL, GPU, DOM, UI framework or scene-engine dependency is introduced.
