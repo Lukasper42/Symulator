@@ -24,9 +24,13 @@ export interface RocketVehicleConfiguration {
 export interface RocketVehicleMassState {
   readonly vehicleId: VehicleId;
   readonly configurationVersion: string;
-  /** Index of the currently attached and active stage; stages before it are jettisoned. */
+  /**
+   * Index of the currently attached and active stage. Earlier stages are
+   * jettisoned; later stages remain untouched until they become active.
+   */
   readonly activeStageIndex: number;
   readonly remainingPropellantMasses: readonly Kilograms[];
+  /** Must equal the configured dry mass of every stage before activeStageIndex. */
   readonly discardedDryMass: Kilograms;
 }
 
@@ -53,23 +57,31 @@ function vehicleError(
 
 function validateConfiguration(configuration: RocketVehicleConfiguration): DomainError | undefined {
   if (
-    typeof configuration.id !== "string" || configuration.id.length === 0 ||
-    typeof configuration.version !== "string" || configuration.version.length === 0 ||
+    configuration === null || typeof configuration !== "object" ||
+    typeof configuration.id !== "string" || configuration.id.trim().length === 0 ||
+    typeof configuration.version !== "string" || configuration.version.trim().length === 0 ||
     !Array.isArray(configuration.stages) || configuration.stages.length === 0 ||
-    !Number.isFinite(Number(configuration.payloadMass)) || Number(configuration.payloadMass) < 0
+    typeof configuration.payloadMass !== "number" ||
+    !Number.isFinite(configuration.payloadMass) || configuration.payloadMass < 0
   ) {
     return vehicleError("validation.failed", "Rocket configuration requires a stable ID/version, at least one stage, and a finite non-negative payload mass.");
   }
   const stageIds = new Set<string>();
+  let configuredTotalMass = configuration.payloadMass;
   for (const stage of configuration.stages) {
     if (
-      typeof stage.id !== "string" || stage.id.length === 0 || stageIds.has(stage.id) ||
-      !Number.isFinite(Number(stage.dryMass)) || Number(stage.dryMass) <= 0 ||
-      !Number.isFinite(Number(stage.propellantMass)) || Number(stage.propellantMass) < 0
+      stage === null || typeof stage !== "object" ||
+      typeof stage.id !== "string" || stage.id.trim().length === 0 || stageIds.has(stage.id) ||
+      typeof stage.dryMass !== "number" || !Number.isFinite(stage.dryMass) || stage.dryMass <= 0 ||
+      typeof stage.propellantMass !== "number" || !Number.isFinite(stage.propellantMass) || stage.propellantMass < 0
     ) {
       return vehicleError("validation.failed", "Every stage needs a unique ID, positive finite dry mass, and non-negative finite propellant mass.");
     }
     stageIds.add(stage.id);
+    configuredTotalMass += stage.dryMass + stage.propellantMass;
+    if (!Number.isFinite(configuredTotalMass)) {
+      return vehicleError("validation.failed", "Configured payload, dry-stage and propellant mass must have a finite total.");
+    }
   }
   return undefined;
 }
@@ -81,6 +93,7 @@ function validateMassState(
   const configError = validateConfiguration(configuration);
   if (configError !== undefined) return configError;
   if (
+    state === null || typeof state !== "object" ||
     state.vehicleId !== configuration.id ||
     state.configurationVersion !== configuration.version ||
     !Number.isInteger(state.activeStageIndex) ||
@@ -88,17 +101,39 @@ function validateMassState(
     state.activeStageIndex > configuration.stages.length ||
     !Array.isArray(state.remainingPropellantMasses) ||
     state.remainingPropellantMasses.length !== configuration.stages.length ||
-    !Number.isFinite(Number(state.discardedDryMass)) ||
-    Number(state.discardedDryMass) < 0
+    typeof state.discardedDryMass !== "number" ||
+    !Number.isFinite(state.discardedDryMass) ||
+    state.discardedDryMass < 0
   ) {
-    return vehicleError("model.incompatible", "Mass state does not match the vehicle configuration ID, version, stage count, or active-stage bounds.");
+    return vehicleError("model.incompatible", "Mass state does not match the vehicle configuration identity, version, stage count, or active-stage bounds.");
   }
+
+  let expectedDiscardedDryMass = 0;
   for (let i = 0; i < state.remainingPropellantMasses.length; i += 1) {
-    const remaining = Number(state.remainingPropellantMasses[i]);
-    const original = Number(configuration.stages[i]?.propellantMass);
-    if (!Number.isFinite(remaining) || remaining < 0 || remaining > original) {
+    const stage = configuration.stages[i];
+    const remaining = state.remainingPropellantMasses[i];
+    if (stage === undefined || typeof remaining !== "number" || !Number.isFinite(remaining)) {
+      return vehicleError("model.incompatible", "Mass state must contain one finite numeric propellant inventory for every configured stage.");
+    }
+    if (remaining < 0 || remaining > stage.propellantMass) {
       return vehicleError("validation.failed", "Remaining propellant must be finite and within each stage's configured initial propellant mass.");
     }
+
+    if (i < state.activeStageIndex) {
+      if (remaining !== 0) {
+        return vehicleError("model.incompatible", "A jettisoned stage cannot retain propellant in the serial-stage mass state.");
+      }
+      expectedDiscardedDryMass += stage.dryMass;
+      if (!Number.isFinite(expectedDiscardedDryMass)) {
+        return vehicleError("model.incompatible", "Discarded dry-stage mass must remain finite.");
+      }
+    } else if (i > state.activeStageIndex && remaining !== stage.propellantMass) {
+      return vehicleError("model.incompatible", "A future stage cannot consume propellant before it becomes the active stage.");
+    }
+  }
+
+  if (state.discardedDryMass !== expectedDiscardedDryMass) {
+    return vehicleError("model.incompatible", "Discarded dry mass must equal the configured dry mass of all stages before the active stage.");
   }
   return undefined;
 }
@@ -114,7 +149,7 @@ export function createRocketVehicleMassState(
     configurationVersion: configuration.version,
     activeStageIndex: 0,
     remainingPropellantMasses: Object.freeze(
-      configuration.stages.map((stage) => si.kilograms(Number(stage.propellantMass))),
+      configuration.stages.map((stage) => si.kilograms(stage.propellantMass)),
     ),
     discardedDryMass: si.kilograms(0),
   }));
@@ -127,10 +162,14 @@ export function getRocketVehicleTotalMass(
 ): Result<Kilograms, DomainError> {
   const error = validateMassState(configuration, state);
   if (error !== undefined) return err(error);
-  let total = Number(configuration.payloadMass);
+  let total = configuration.payloadMass;
   for (let i = state.activeStageIndex; i < configuration.stages.length; i += 1) {
-    total += Number(configuration.stages[i]?.dryMass ?? 0);
-    total += Number(state.remainingPropellantMasses[i] ?? 0);
+    const stage = configuration.stages[i];
+    const remainingPropellant = state.remainingPropellantMasses[i];
+    if (stage === undefined || remainingPropellant === undefined) {
+      return err(vehicleError("model.incompatible", "Validated mass state is missing an attached stage or its propellant inventory."));
+    }
+    total += stage.dryMass + remainingPropellant;
   }
   if (!Number.isFinite(total) || total <= 0) {
     return err(vehicleError("validation.failed", "Computed vehicle mass must remain finite and positive."));
@@ -150,8 +189,8 @@ export function consumeActiveStagePropellant(
 ): Result<PropellantConsumptionResult, DomainError> {
   const error = validateMassState(configuration, state);
   if (error !== undefined) return err(error);
-  const requested = Number(requestedMass);
-  if (!Number.isFinite(requested) || requested < 0) {
+  const requested = requestedMass;
+  if (typeof requested !== "number" || !Number.isFinite(requested) || requested < 0) {
     return err(vehicleError("validation.failed", "Requested propellant consumption must be a finite non-negative mass in kilograms."));
   }
 
@@ -164,7 +203,11 @@ export function consumeActiveStagePropellant(
     }));
   }
 
-  const available = Number(state.remainingPropellantMasses[state.activeStageIndex] ?? 0);
+  const activeStagePropellant = state.remainingPropellantMasses[state.activeStageIndex];
+  if (activeStagePropellant === undefined) {
+    return err(vehicleError("model.incompatible", "The active stage has no propellant inventory entry."));
+  }
+  const available = activeStagePropellant;
   const consumed = Math.min(requested, available);
   const remaining = available - consumed;
   const propellant = [...state.remainingPropellantMasses];
@@ -189,7 +232,8 @@ export function separateSpentRocketStage(
   const error = validateMassState(configuration, state);
   if (error !== undefined) return err(error);
   const stage = configuration.stages[state.activeStageIndex];
-  if (stage === undefined || Number(state.remainingPropellantMasses[state.activeStageIndex]) !== 0) {
+  const remainingPropellant = state.remainingPropellantMasses[state.activeStageIndex];
+  if (stage === undefined || remainingPropellant === undefined || remainingPropellant !== 0) {
     return err(vehicleError("vehicle.stage-not-separable", "Only the active stage with exactly zero remaining propellant can be separated."));
   }
   const nextState: RocketVehicleMassState = Object.freeze({

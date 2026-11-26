@@ -117,6 +117,10 @@ Use `computeCylindricalPropellantMassComponent` from `vehicle-models` to turn an
 
 Model version `cylindrical-liquid-column-v1` assumes uniform density and a cylindrical liquid column of height `fillFraction * internalLength`, with a planar free surface normal to the tank axis. The returned inertia is about the liquid column centre of mass and expressed in vehicle body axes. This is a geometry approximation, not a fluid-dynamics model. Do not use it to claim slosh, acceleration-dependent free-surface behaviour, residual propellant, ullage, tank deformation, flow, exhaust momentum flux or variable-mass six-degree-of-freedom correctness. The caller owns fill-state evolution; the current six-degree-of-freedom solver still uses constant inertia during a burn.
 
+## Serial-stage vehicle mass-state invariants
+
+The public `vehicle-models` serial-stage state represents a bottom-to-top stack. `activeStageIndex` identifies the first attached stage allowed to consume propellant. All earlier stages must have zero remaining propellant and their configured dry masses must sum exactly to `discardedDryMass`; all later stages must retain their configured initial propellant. Only the active stage may be partially depleted. Public queries and transitions revalidate these relationships against the supplied vehicle ID/version and configuration. Do not construct or edit a mass state independently of the transition functions. The state model is discrete staging/inventory bookkeeping and is not coupled to six-degree-of-freedom variable-mass dynamics.
+
 ## Headless mission execution
 
 Use the Node host when a validated schema-v1 mission document is available:

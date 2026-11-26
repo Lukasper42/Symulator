@@ -72,3 +72,79 @@ test("mass states cannot be reused with a different vehicle configuration versio
   assert.equal(result.ok, false);
   assert.equal(result.error.code, "model.incompatible");
 });
+
+
+test("rejects propellant retained in a stage that has already been jettisoned", () => {
+  const initial = value(createRocketVehicleMassState(configuration));
+  const depleted = value(consumeActiveStagePropellant(
+    configuration, initial, si.kilograms(500),
+  )).state;
+  const separated = value(separateSpentRocketStage(configuration, depleted)).state;
+  const forged = {
+    ...separated,
+    remainingPropellantMasses: Object.freeze([
+      si.kilograms(1),
+      si.kilograms(100),
+    ]),
+  };
+  const result = getRocketVehicleTotalMass(configuration, forged);
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "model.incompatible");
+});
+
+test("rejects propellant consumption in a future stage before it becomes active", () => {
+  const initial = value(createRocketVehicleMassState(configuration));
+  const forged = {
+    ...initial,
+    remainingPropellantMasses: Object.freeze([
+      si.kilograms(500),
+      si.kilograms(99),
+    ]),
+  };
+  const result = getRocketVehicleTotalMass(configuration, forged);
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "model.incompatible");
+});
+
+test("discarded dry mass must match the exact configured stages already separated", () => {
+  const initial = value(createRocketVehicleMassState(configuration));
+  const depleted = value(consumeActiveStagePropellant(
+    configuration, initial, si.kilograms(500),
+  )).state;
+  const separated = value(separateSpentRocketStage(configuration, depleted)).state;
+  const forged = { ...separated, discardedDryMass: si.kilograms(99) };
+  const result = getRocketVehicleTotalMass(configuration, forged);
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "model.incompatible");
+});
+
+test("valid serial-stage transitions preserve inventory and discarded-mass invariants", () => {
+  const initial = value(createRocketVehicleMassState(configuration));
+  const firstBurn = value(consumeActiveStagePropellant(
+    configuration, initial, si.kilograms(500),
+  )).state;
+  const firstSeparation = value(separateSpentRocketStage(configuration, firstBurn));
+  close(firstSeparation.totalMassAfterSeparation, 160);
+
+  const secondBurn = value(consumeActiveStagePropellant(
+    configuration, firstSeparation.state, si.kilograms(20),
+  )).state;
+  close(value(getRocketVehicleTotalMass(configuration, secondBurn)), 140);
+
+  const secondDepletion = value(consumeActiveStagePropellant(
+    configuration, secondBurn, si.kilograms(80),
+  )).state;
+  const secondSeparation = value(separateSpentRocketStage(configuration, secondDepletion));
+  assert.equal(secondSeparation.state.activeStageIndex, 2);
+  close(secondSeparation.state.discardedDryMass, 150);
+  close(secondSeparation.totalMassAfterSeparation, 10);
+});
+
+test("rejects malformed configuration and mass-state objects without throwing", () => {
+  assert.equal(createRocketVehicleMassState(null).ok, false);
+  assert.equal(createRocketVehicleMassState({
+    ...configuration,
+    stages: [null],
+  }).ok, false);
+  assert.equal(getRocketVehicleTotalMass(configuration, null).ok, false);
+});

@@ -38,7 +38,7 @@ The diagram expresses allowed dependency direction, not runtime behavior. It doe
 | `mathematics` | Renderer-independent vector, matrix, and quaternion types | `foundation` |
 | `coordinate-systems` | Named reference frames, epochs, poses, and coordinate-transform contracts | `foundation`, `mathematics` |
 | `numerical-integration` | Generic state/derivative and integrator contracts; tolerance and step-policy types; optional immutable accepted-state output | `foundation`, `mathematics` |
-| `vehicle-models` | Vehicle definition, mass-property, and state contracts | `foundation`, `mathematics`, `coordinate-systems` |
+| `vehicle-models` | Versioned serial-stage mass states, rigid-component aggregation, cylindrical propellant geometry and tank fill-state transitions | `foundation`, `mathematics`, `coordinate-systems` |
 | `guidance-control` | Time-tagged attitude Guidance/Navigation/Control handoff contracts, stateless attitude regulation and two-axis TVC actuator-rate laws | `foundation`, `mathematics` |
 | `flight-dynamics` | Coupled vehicle/environment equations and integration orchestration | `foundation`, `mathematics`, `coordinate-systems`, `vehicle-models`, `atmospheric-models`, `physics-models`, `orbital-mechanics`, `numerical-integration`, `guidance-control` |
 | `atmospheric-models` | Atmospheric query and sampled-environment contracts | `foundation`, `mathematics`, `coordinate-systems` |
@@ -129,6 +129,10 @@ The public `vehicle-models` API exposes `computeCylindricalPropellantMassCompone
 For filled height `h = f L`, mass is `m = ρ π r² h`; the liquid-column principal moments are `I_parallel = ½ m r²` and `I_perpendicular = m(3r² + h²)/12`. The tensor is oriented about the supplied body-frame axis. The component can be passed to `computeAggregateMassProperties` alongside independently modelled dry structure, engines and payload.
 
 This is a static geometric approximation with a planar free surface normal to the tank axis. It does not model slosh, acceleration-dependent free-surface orientation, residual films, ullage, pressurization, baffles, tank deformation, propellant flow or exhaust momentum flux. Fill fraction remains caller-owned state. It is not integrated into six-degree-of-freedom propagation and does not establish variable-mass rotational dynamics.
+
+## Serial-stage mass-state integrity boundary
+
+The public serial-stage mass-state API treats `activeStageIndex` as the first attached stage that may consume propellant. Every earlier stage is already jettisoned and must have zero remaining propellant; its configured dry mass must be included exactly in `discardedDryMass`. Every later stage must retain its configured initial propellant until it becomes active. The active stage alone may have a partially consumed inventory. These invariants are checked against the versioned vehicle configuration at every public state transition and mass query, so a forged or stale state cannot silently hide propellant or dry mass. This remains discrete serial-stage bookkeeping; it is not a time-continuous variable-mass 6-DOF model.
 
 ## Headless mission execution boundary
 
