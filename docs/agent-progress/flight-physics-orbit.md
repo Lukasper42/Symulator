@@ -91,3 +91,46 @@
 ### Next logical work
 - Derive and independently validate the open-system rigid-body rotational equations for a moving centre of mass, including exhaust angular-momentum flux and reference-origin transport.
 - Only after those reference cases pass should time-varying mass properties be considered for 6-DOF integration.
+
+
+## 2026-11-26 — Serial-stage mass-state integrity validation
+
+### Repository inventory
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, the serial-stage mass-state implementation/tests, tank-state model, mass-property aggregation, six-DOF model and current PR metadata.
+- Pre-change branch head: `57fd627754e2d7843518e05d274af1bf0dd08370`; pre-change `master`: `12893ca8eef75056cf63b2ccb81a82dfe534f231`.
+- PR #1 was open, unmerged and targeted `master`. The remote branch contained no additional commit after the inventory snapshot while the implementation was prepared. GitHub refs cannot expose a local working tree; no claim is made about uncommitted local files.
+- The pre-change branch-head PR workflow `45692976938` completed successfully. The repository's current source still documents fixed inertia in 6-DOF; tank inventory and static tank geometry are not coupled to flight propagation.
+
+### Finding and priority
+- `validateMassState` checked stage index and individual propellant bounds, but did not enforce serial-stage ordering. A forged state could retain propellant in a jettisoned stage, consume propellant in a future stage, or report a discarded dry mass inconsistent with the configured stages.
+- The total-mass query also used nullish zero defaults for missing stage/inventory entries, which could hide a malformed state rather than fail closed.
+- Treated as a mass-accounting integrity defect (P0/P1 boundary) and fixed before attempting variable-mass 6-DOF integration.
+
+### Implemented
+- Enforced that all stages before `activeStageIndex` have zero propellant and contribute their configured dry mass to `discardedDryMass`.
+- Enforced that stages after the active stage retain their configured initial propellant; only the active stage may be consumed.
+- Checked `discardedDryMass` against the exact ordered sum of dry masses of previously separated stages.
+- Hardened configuration/state boundary checks for null/malformed objects and numeric mass fields; rejected configured total-mass overflow.
+- Removed silent zero defaults from attached-stage total-mass and active-stage inventory reads.
+- Added five tests for forged prior/future stage inventories, inconsistent discarded mass, valid full two-stage burn/separation progression and malformed boundary objects.
+- Updated the architecture and developer contracts. No physical equation or 6-DOF solver behaviour was changed.
+
+### Commits
+- Initial implementation commit `ab1fed0bf0c8f120989447d752ee4b76f3d6b5b2` exposed a TypeScript branded-unit accumulator error in CI (`TS2322`); this was corrected in the follow-up.
+- Final code/test/documentation commit: `66b9de07c0ee841f27bde090bc4a739ee36d56e9`.
+- This progress record is committed in the subsequent documentation-sync commit.
+
+### Verification
+- Initial push/PR runs for `ab1fed0` failed at strict typecheck before tests; the CI log identified `rocket-mass-state.ts` accumulator type inference. No test result was claimed for that commit.
+- Final push CI: [run 45778745595](https://github.com/Lukasper42/Symulator/actions/runs/45778745595) — succeeded.
+- Final pull-request CI: [run 45778754456](https://github.com/Lukasper42/Symulator/actions/runs/45778754456) — succeeded.
+- Both final workflows ran `npm run verify`: strict TypeScript typecheck, production build and complete Node.js suite — **185 passed, 0 failed**.
+- Local format/typecheck/build/test commands were not run. The package defines no formatter script. No benchmark, browser, flight-reference or 6-DOF variable-mass test was run.
+
+### Sources and scientific scope
+- No external physical reference data were needed or introduced: this change hardens the discrete serial-stage inventory contract and does not add a new physical model.
+- Tests exercise API transition invariants and the exact configured stage inventory; they do not establish continuous propulsion dynamics or vehicle flight accuracy.
+- The 6-DOF solver still uses constant inertia during a burn. No moving-centre-of-mass, exhaust angular-momentum-flux or variable-inertia rotational equation is claimed.
+
+### Next open step
+- Derive and independently validate open-system rigid-body rotational equations with moving centre of mass, reference-origin transport and exhaust angular-momentum flux. Only then consider a separately reviewed integration into 6-DOF propagation.
