@@ -147,3 +147,33 @@ The missing items are not safely inferable from the current mission phase schedu
 ### Next open step
 
 Obtain and approve the trajectory reference schema and the navigation measurement/estimator source contract. Then implement one translational Guidance/Navigation boundary with explicit frame/time/uncertainty semantics and independent reference tests. Keep vehicle-coupled TVC and variable-mass staging blocked until their separate physical prerequisites are met.
+
+## 2026-11-26 — reject collapsed final mission phase duration
+
+**Inspected branch HEAD:** `e9ef5da65c47f35a7e76f4a3a0d9f7d17070c080`  
+**Implementation commit:** `a85c59b5b89322af01ab05275fab374531e170a1`
+
+### Finding and priority
+
+- `executeMissionPlan` validates that every input phase duration is positive and that their Float64 sum matches the requested run interval within a small summation tolerance.
+- `normalizedPhases` then replaces the final duration with `endAt - sum(preceding durations)`. A schedule can pass the sum tolerance even when that normalized final duration is zero or negative due to Float64 rounding. The run would be created before the invalid duration was rejected by the runtime during phase advancement.
+- This is a mission-schedule integrity defect: a positive input phase could disappear or reverse at the execution boundary. It was fixed as a preflight validation issue.
+
+### Implemented
+
+- `validatePlan` now calculates the final phase duration exactly as `normalizedPhases` will and rejects non-finite or non-positive results with stable code `simulation.invalid-time`.
+- Added a regression case using preceding durations 0.1 s and 0.2 s, a positive 1e-17 s final phase, and a requested 0.3 s endpoint. The case verifies rejection occurs before `runtime.createRun`.
+- Documented the normalization and rejection contract in `DEVELOPMENT.md`.
+- No physical model, guidance law, vehicle dynamics or roadmap completion state changed.
+
+### Verification
+
+- Push CI for implementation commit: [run 45828438777](https://github.com/Lukasper42/Symulator/actions/runs/45828438777) — succeeded.
+- Pull-request CI for implementation commit: [run 45828449730](https://github.com/Lukasper42/Symulator/actions/runs/45828449730) — succeeded.
+- Both workflows completed `npm run verify`: strict TypeScript typecheck, production build and complete Node.js suite — **186 passed, 0 failed**.
+- Local format/typecheck/build/test commands were not run; this execution used GitHub Actions. The package defines no dedicated formatter script.
+- No external scientific source was required: this change concerns discrete schedule validation and Float64 endpoint normalization, not a physical equation or parameter.
+
+### Limitations and next open step
+
+Mission phases still schedule registered boundary events; they do not themselves implement engine cutoff, physical staging, separation impulse, payload deployment or recovery. The mission executor also has no durable pause/resume checkpoint. The separate translational GNC entry gate remains blocked on an approved time-tagged trajectory source contract and a selected navigation measurement/estimator contract with uncertainty semantics and independent reference data. Do not infer either from the propagated truth state.
