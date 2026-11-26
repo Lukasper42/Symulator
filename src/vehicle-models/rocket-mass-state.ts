@@ -162,7 +162,7 @@ export function getRocketVehicleTotalMass(
 ): Result<Kilograms, DomainError> {
   const error = validateMassState(configuration, state);
   if (error !== undefined) return err(error);
-  let total = configuration.payloadMass;
+  let total = Number(configuration.payloadMass);
   for (let i = state.activeStageIndex; i < configuration.stages.length; i += 1) {
     const stage = configuration.stages[i];
     const remainingPropellant = state.remainingPropellantMasses[i];
