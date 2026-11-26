@@ -177,3 +177,45 @@ Add accepted-step/dense-output telemetry sampling with a separately verified sam
 ### Next open step
 
 Build a renderer-neutral trajectory projection from the accepted telemetry archive into the existing `visualization-3d` contracts. Preserve the declared inertial frame and SI axes, keep simulation time separate from wall time, and do not introduce a concrete rendering engine until coordinate, precision and lifecycle requirements are tested.
+
+
+## 2026-11-26 — Renderer-neutral telemetry pose projection
+
+### Repository inventory
+
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, the application mission-execution path, telemetry contracts/recorder, visualization contracts, vehicle-state contract and related tests at branch head `d6ebbefedfe4dc75521b76c39d6bee65fb827bf8`.
+- PR #1 targeted `master`, was open and unmerged, and GitHub reported it mergeable. The pre-change push and pull-request CI runs `45828701716` and `45828712579` both succeeded.
+- The repository already recorded every actual accepted six-DOF solver endpoint in a versioned in-memory telemetry archive. `visualization-3d` contained only renderer-neutral contracts; no concrete renderer or telemetry-to-pose projection existed.
+- The visualization module's documented dependency boundary permits foundation, mathematics, coordinate and telemetry/view contracts, but not a direct dependency on vehicle-model implementation modules. The new projector therefore derives its vehicle-state type through the existing `TelemetryFrame` snapshot contract.
+- The persistence module still exposes repository ports only. The CLI writes a new JSON result file, but there is no durable archive repository, load/migration workflow, UI or concrete renderer.
+
+### Implemented
+
+- Added public `projectTelemetryArchive(archive)` in `src/visualization-3d/telemetry-projection.ts` and exported it from the visualization module.
+- The asynchronous projector first restores/validates the `telemetry-archive-v1` using the existing telemetry boundary, then returns one immutable `VisualizationFrame` per source telemetry frame and one `VisualEntity` per vehicle snapshot.
+- It preserves each vehicle's declared `ReferenceFrameId`, SI-metre position components, exact snapshot `TimeInstant`, source telemetry and active right-handed scalar-last Hamilton body-to-reference-frame quaternion. The quaternion is renormalized only within a 32-ULP norm tolerance; materially non-unit or missing attitudes are rejected.
+- It rejects duplicate vehicle IDs within a frame, non-finite position data, malformed archive sequences and vehicle/snapshot time mismatches. It does not swap axes, transform frames, interpolate, resample, extrapolate, read wall-clock time, or invent an orientation.
+- Clarified the body-to-reference-frame attitude convention on `VehicleState` and `VisualEntity`, and documented the adapter in ARCHITECTURE.md, DEVELOPMENT.md, README.md and the Phase 6 roadmap. Phase 6 remains open.
+- Added eight visualization projection tests and extended the headless mission integration test to assert that every accepted-step telemetry frame maps to the matching pose/time/frame.
+
+### Commits
+
+- Initial projection implementation and documentation: `c748d2694ec07efe56a1bc1e132fa929cfe81e12`.
+- Follow-up: `ce7f0b5d8e4b4a02830e170a91023043e86f18d1` — corrected the malformed-input test fixture so NaN is injected into the raw archive rather than passed through the SI constructor, and kept the visualization dependency boundary type-only through TelemetryFrame.
+
+### Verification
+
+- The first commit's push and PR workflows (`45883343742`, `45883348423`) failed one new test because its fixture called `si.meters(NaN)`, which correctly threw before the archive validation under test. The fixture was corrected; production code and numerical tolerances were not weakened.
+- Final code-commit push CI: [run 45883500005](https://github.com/Lukasper42/Symulator/actions/runs/45883500005) — succeeded.
+- Final code-commit pull-request CI: [run 45883509257](https://github.com/Lukasper42/Symulator/actions/runs/45883509257) — succeeded.
+- Both final workflows executed `npm run verify`: strict TypeScript typecheck, production build and the complete Node.js suite — **194 passed, 0 failed**.
+- Local typecheck/build/tests were not run because this execution environment exposes the repository through GitHub APIs rather than a local checkout. No formatter script is defined. Browser, concrete renderer, persistence/reload, performance benchmark and flight-reference tests were not run.
+
+### Sources and scientific scope
+
+- No external scientific reference values or new physical-model claims were introduced. The adapter only projects already-recorded vehicle state and preserves its declared frame, SI position and quaternion convention.
+- The output is a discrete sequence of existing adaptive solver endpoints, not dense output or a continuous high-order trajectory. A future renderer may display the supplied points/polyline but must not claim interpolated physical states.
+
+### Next open step
+
+Implement a durable, versioned telemetry/result persistence adapter with safe load/restore, schema validation, integrity failure handling and an explicit migration policy. The existing `DocumentRepository` is only a port and the CLI JSON export is not yet a durable archive repository; prioritize atomic new-file creation and no-overwrite semantics before adding a UI or a concrete renderer.
