@@ -50,6 +50,18 @@ function validatePlan(plan: MissionExecutionPlan): DomainError | undefined {
     }
   }
   const target = Number(plan.createRun.endAt.elapsed);
+  let precedingDuration = 0;
+  for (let index = 0; index < plan.phases.length - 1; index += 1) {
+    precedingDuration += Number(plan.phases[index]!.duration);
+  }
+  const normalizedFinalDuration = target - precedingDuration;
+  if (!Number.isFinite(normalizedFinalDuration) || normalizedFinalDuration <= 0) {
+    return failure(
+      "The final mission phase must retain a positive finite duration after endpoint normalization.",
+      "simulation.invalid-time",
+    );
+  }
+
   const tolerance = 16 * Number.EPSILON * Math.max(1, Math.abs(total), Math.abs(target), plan.phases.length);
   if (Math.abs(total - target) > tolerance) {
     return failure("Mission phase durations must cover the complete requested elapsed run interval.", "simulation.invalid-time");

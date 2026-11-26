@@ -169,3 +169,32 @@ test("normalizes final interval for decimal schedules without overshooting missi
   assert.equal(result.value.run.snapshot.state.at.elapsed, 0.3);
   assert.equal(result.value.replayManifest.phases[1].duration, 0.3 - 0.1);
 });
+
+test("rejects a final phase whose positive duration is lost by Float64 endpoint normalization", async () => {
+  const base = runtime();
+  let createCalled = false;
+  const wrapped = {
+    createRun: async (request) => {
+      createCalled = true;
+      return base.createRun(request);
+    },
+    advance: (request) => base.advance(request),
+    getRun: (runId) => base.getRun(runId),
+    scheduleEvent: (request) => base.scheduleEvent(request),
+    cancelRun: (runId) => base.cancelRun(runId),
+  };
+  const invalid = plan({
+    createRun: Object.freeze({ ...createRun(), endAt: at(0.3) }),
+    phases: [
+      { id: "burn", name: "Burn", kind: "powered-flight", duration: si.seconds(0.1) },
+      { id: "coast", name: "Coast", kind: "coast", duration: si.seconds(0.2) },
+      { id: "recovery", name: "Recovery", kind: "recovery", duration: si.seconds(1e-17) },
+    ],
+  });
+
+  const result = await executeMissionPlan(wrapped, invalid);
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "simulation.invalid-time");
+  assert.match(result.error.message, /final mission phase.*positive finite duration/i);
+  assert.equal(createCalled, false);
+});
