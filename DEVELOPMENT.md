@@ -155,6 +155,11 @@ The model is piecewise-constant-flow inventory bookkeeping over the static `cyli
 `executeMissionPlan` requires the ordered positive SI phase durations to cover the requested elapsed run interval within its Float64 summation tolerance. To preserve the exact requested final instant, the runner normalizes only the last phase duration to the end instant minus the sum of all preceding phases. That normalized duration must itself remain finite and strictly positive. A schedule whose last positive input duration would round to zero or become negative is rejected with `simulation.invalid-time` before the runtime run is created; it is not silently dropped or converted into a zero-length transition.
 
 
+## Mission plan structural validation
+
+`executeMissionPlan` validates the mission object, run/scenario identities, matching epoch and time standard, every phase, every boundary-event entry, and every data-source entry before calling `runtime.createRun`. Malformed nested entries return a stable `Result` error instead of throwing during validation or creating a partial run. Invalid time/epoch contracts use `simulation.invalid-time`; malformed object structure uses `validation.failed`. The runtime remains responsible for validating the complete scenario state, and replay-manifest construction remains responsible for canonical JSON compatibility of nested payloads and solver settings.
+
+
 ## Renderer-neutral visualization projection
 
 Call `projectTelemetryArchive(archive)` from `visualization-3d` to validate and project a `telemetry-archive-v1` into an immutable array of `VisualizationFrame` values. The operation returns a `Result`; handle errors instead of dropping invalid vehicles. Each archived snapshot contributes exactly one visualization frame, and each vehicle contributes one entity with its original `ReferenceFrameId`, SI-metre position and active right-handed scalar-last Hamilton body-to-reference-frame quaternion.

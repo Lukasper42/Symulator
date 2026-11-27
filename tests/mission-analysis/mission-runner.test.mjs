@@ -109,6 +109,57 @@ test("same scenario, phase schedule, model versions and outputs create matching 
   assert.equal(first.value.replayManifestFingerprint, second.value.replayManifestFingerprint);
 });
 
+test("rejects malformed mission plan structures without throwing or creating a run", async () => {
+  const base = runtime();
+  let createRunCalls = 0;
+  const wrapped = {
+    createRun: async (request) => {
+      createRunCalls += 1;
+      return base.createRun(request);
+    },
+    advance: (request) => base.advance(request),
+    getRun: (runId) => base.getRun(runId),
+    scheduleEvent: (request) => base.scheduleEvent(request),
+    cancelRun: (runId) => base.cancelRun(runId),
+  };
+  const valid = plan();
+  const malformedPlans = [
+    { name: "null plan", value: null },
+    { name: "null phase", value: plan({ phases: [null] }) },
+    {
+      name: "null boundary event",
+      value: plan({
+        phases: [
+          { ...valid.phases[0], eventsAtEnd: [null] },
+          valid.phases[1],
+        ],
+      }),
+    },
+    { name: "null data source", value: plan({ dataSources: [null] }) },
+    {
+      name: "missing end instant",
+      value: plan({ createRun: { ...createRun(), endAt: null } }),
+    },
+    {
+      name: "missing scenario epoch",
+      value: plan({
+        createRun: {
+          ...createRun(),
+          scenario: { ...scenario(), epoch: null },
+        },
+      }),
+      expectedCode: "simulation.invalid-time",
+    },
+  ];
+
+  for (const malformed of malformedPlans) {
+    const result = await executeMissionPlan(wrapped, malformed.value);
+    assert.equal(result.ok, false, malformed.name);
+    assert.equal(result.error.code, malformed.expectedCode ?? "validation.failed", malformed.name);
+  }
+  assert.equal(createRunCalls, 0);
+});
+
 test("returns a failed outcome at the phase boundary while retaining the last committed snapshot", async () => {
   const failurePlan = plan({
     phases: [
