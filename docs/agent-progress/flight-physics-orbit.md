@@ -134,3 +134,41 @@
 
 ### Next open step
 - Derive and independently validate open-system rigid-body rotational equations with moving centre of mass, reference-origin transport and exhaust angular-momentum flux. Only then consider a separately reviewed integration into 6-DOF propagation.
+
+
+## 2026-11-27 — cylindrical propellant mass-property rates
+
+### Repository inventory
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, the cylindrical tank geometry/state modules and tests, aggregate mass-property code, six-DOF equations/tests, and current PR #1 metadata.
+- Pre-change development-branch head: `b9a22c9233c9cb28a5831398023ea0927e9999d9`; `master`: `12893ca8eef75056cf63b2ccb81a82dfe534f231`.
+- PR #1 was open, unmerged and targeted `master`. The branch was 138 commits ahead and zero behind at inventory time. The most recent changes in other work areas were mission-phase validation and renderer-neutral telemetry projection; no concurrent cylindrical-tank or variable-mass 6-DOF implementation was present in the branch history.
+- The current six-DOF solver still declares a constant body-frame inertia tensor for a burn and evaluates `I*omegaDot = M - omega x (I*omega)`. The tank state and static tank geometry were not connected to its rotational equations.
+- Pre-change head CI run [45883668757](https://github.com/Lukasper42/Symulator/actions/runs/45883668757) succeeded.
+
+### Implemented
+- Added public `evaluateCylindricalPropellantMassPropertyRates(state, massFlowRate)` and the version constant `cylindrical-liquid-column-rate-v1` to `vehicle-models`.
+- The API revalidates the captured tank state and evaluates the instantaneous propellant-component derivatives at its exact `TimeInstant` for a non-negative outward mass-flow rate.
+- Uses the analytic uniform-cylinder relations `hDot = -mdot/(rho*pi*r^2)`, `fDot = hDot/L`, `rCOM = rBottom + h*axis/2`, `IparallelDot = -mdot*r^2/2`, and `IperpendicularDot = -mdot*(r^2+h^2)/4`; the fixed axis rotates the symmetric inertia derivative into vehicle body axes.
+- Returns signed mass rate (negative for outflow), fill-fraction rate, liquid height rate, body-frame liquid-column centre rate, and the nine body-frame centroidal inertia-tensor derivative entries with explicit SI units in the API contract.
+- Rejects negative/non-finite rates, positive outflow from an empty tank, inconsistent/forged tank states and derivative values below representable Float64 resolution. Zero flow returns exact zero derivatives.
+- Added six tests for axial closed-form values, oblique-axis tensor orientation, zero/empty-tank behavior, invalid/forged inputs, a short finite-difference comparison against independently re-evaluated tank states, and Float64 underflow rejection.
+- Updated `ARCHITECTURE.md` and `DEVELOPMENT.md`. The six-DOF solver and its constant-inertia contract were not changed.
+
+### Commit
+- Implementation, tests and API documentation: `8bcd7e569cd56bfae0c277b04ae5833c8ca6b212`.
+
+### Verification
+- Local typecheck/build/tests: not run; this execution environment accesses the repository through GitHub APIs and has no checked-out package runtime.
+- Push CI: [run 45957102358](https://github.com/Lukasper42/Symulator/actions/runs/45957102358) — succeeded.
+- Pull-request CI: [run 45957106524](https://github.com/Lukasper42/Symulator/actions/runs/45957106524) — succeeded.
+- Both workflows ran `npm run verify`: strict TypeScript typecheck, production build and complete Node.js suite — **200 passed, 0 failed**.
+- No separate formatter script is defined. No browser, benchmark, fluid-dynamics, flight-reference or variable-mass six-DOF test was run.
+
+### Sources and scientific scope
+- No vehicle-specific parameters or external reference data were introduced. The derivative follows analytically from the already-versioned uniform-density cylindrical liquid-column model and its closed-form centroidal inertia equations.
+- The result is only the propellant component's instantaneous derivative under fixed tank geometry/axis, uniform density, planar free surface normal to the axis and locally supplied mass flow. It does not model slosh, acceleration-dependent free-surface motion, fluid flow, residual films, ullage or tank deformation.
+- It is not the aggregate vehicle `dot(I)` or centre-of-mass rate and does not provide moving-reference-origin transport, exhaust angular-momentum flux, or a complete open-system Euler equation. The six-DOF solver remains constant-inertia; no variable-mass rotational propagation is claimed.
+
+### Next open step
+- Derive the aggregate vehicle mass-property rates from the dry structure plus moving propellant component, including total-centre transport and the derivative of inertia about the instantaneous vehicle centre of mass.
+- Separately derive and validate the open-system angular-momentum balance, including the selected nozzle/exhaust control-surface convention and angular-momentum flux. Validate torque-free and controlled cases against independent momentum/angular-momentum balances before any six-DOF integration change.
