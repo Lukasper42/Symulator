@@ -34,6 +34,7 @@ Included on the development branch:
 - replay manifests binding scenario, phase schedule, solver settings, kernel/model versions and external data-source references;
 - snapshot-sequence replay evidence with a documented non-cryptographic FNV-1a 64-bit fingerprint;
 - osculating two-body orbital elements for elliptic, parabolic and hyperbolic states, with singular classical angles represented explicitly;
+- a versioned analytical Hohmann transfer calculator for two distinct coplanar circular orbits, with signed impulse requirements, total delta-v, transfer time and gravitational-parameter provenance;
 - built-in Node.js reference/contract tests and GitHub Actions typecheck/build/test verification.
 
 Not implemented or not claimed:
@@ -42,6 +43,7 @@ Not implemented or not claimed:
 - vehicle-specific variable-mass inertia evolution, propellant slosh, flexible-body modes, engine gyroscopic/exhaust angular-momentum effects, stage-separation contact mechanics, plume interaction, or detailed structural loads;
 - weather assimilation, wind fields, humidity, atmospheric composition/chemistry, atmospheric propagation above the stated COESA envelope, or a time-varying planetary atmosphere;
 - non-spherical/harmonic, multi-body, third-body, rotating-frame or ephemeris-based gravity;
+- non-coplanar/plane-change transfers, launch-window or phase-angle analysis, finite-burn transfers, trajectory targeting and vehicle-specific mission optimization;
 - chamber/nozzle performance maps, variable geometry, combustion transients, thermal behavior, combustion stability, flow separation or validated engine maps;
 - vehicle-specific Mach/Reynolds-dependent aerodynamic databases, stability derivatives, control-surface models, heat transfer, ablation, plume interaction or aeroelastic effects. The present lift/drag coefficients are fixed scenario inputs;
 - stiff, implicit or symplectic integration; high-order dense output or automatic physical event handlers;
@@ -50,7 +52,7 @@ Not implemented or not claimed:
 - named time-dependent ITRF realization/plate-motion conversion from the WGS 84 ensemble;
 - geodetic survey validation, flight qualification, persistence adapters, telemetry transports, UI or 3D rendering.
 
-Phases 1–4 are implemented and CI-verified for their documented supported scopes. Phase 5 now includes mission phase/event orchestration, replay provenance/evidence and instantaneous two-body orbital elements in addition to the earlier telemetry/archive and trajectory-analysis increment. Durable storage, higher-fidelity orbital propagation, uncertainty analysis and vehicle-specific mission physics remain future work. Phase 4 includes a 6-DOF reference flight model, analytical point-mass orbit comparison, rigid-body attitude reference cases, and momentum-conserving stage-separation kinematics. See ROADMAP.md for the exact completed scope and limitations.
+Phases 1–4 are implemented and CI-verified for their documented supported scopes. Phase 5 now includes mission phase/event orchestration, replay provenance/evidence, instantaneous two-body orbital elements and an ideal coplanar circular Hohmann transfer reference calculator in addition to the earlier telemetry/archive and trajectory-analysis increment. The Hohmann calculation is not a propagated trajectory or vehicle-feasibility assessment. Durable storage, higher-fidelity orbital propagation, uncertainty analysis and vehicle-specific mission physics remain future work. Phase 4 includes a 6-DOF reference flight model, analytical point-mass orbit comparison, rigid-body attitude reference cases, and momentum-conserving stage-separation kinematics. See ROADMAP.md for the exact completed scope and limitations.
 
 ## Headless mission execution
 

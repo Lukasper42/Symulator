@@ -146,18 +146,20 @@ Phase 4 is complete for this documented physical-model and 6-DOF reference scope
 - exact phase-boundary event scheduling through the deterministic runtime; registered handlers execute in dependency order;
 - replay manifests binding scenario/run identity, phase/event schedule, solver settings, kernel version, model order/versions and external dataset provenance;
 - canonical input fingerprints and per-snapshot/output replay evidence for repeat-run comparison;
-- osculating two-body orbital elements for elliptic, parabolic and hyperbolic conics, including singular-angle handling and independent analytical reference cases.
+- osculating two-body orbital elements for elliptic, parabolic and hyperbolic conics, including singular-angle handling and independent analytical reference cases;
+- a versioned analytical Hohmann transfer calculator between distinct coplanar circular radii, preserving primary-body/frame and gravitational-parameter source metadata and reporting signed impulses, total delta-v and transfer time.
 
 ### Remaining Phase 5 scope
 
 - durable telemetry/archive adapters and long-term storage/retrieval;
 - explicit trajectory resampling/export and higher-order interpolation when verified dense output is available;
 - covariance propagation, uncertainty/sensitivity analysis and cross-tool comparison against authoritative datasets;
-- perturbation and orbit-transfer models with separately verified equations and frame/time contracts.
+- perturbed/multi-body, non-coplanar and finite-burn transfers, launch-window/phase-angle analysis and trajectory targeting when authoritative ephemerides, frame/time contracts and explicit mission constraints are available;
+- design-space exploration, performance trades and uncertainty/sensitivity analysis tied to traceable vehicle and environment inputs.
 
 ### Scope limits
 
-Mission phases schedule workflows and registered events; they do not automatically implement engine cutoff, physical stage mass transitions, separation contact mechanics, GNC, payload deployment or recovery physics. Replay uses a non-cryptographic FNV-1a 64-bit change-detection fingerprint, not a signature or authenticity proof. Evidence covers only inputs and snapshots included in the manifest. Osculating elements are instantaneous two-body descriptors and require a suitable inertial Cartesian state relative to the named primary; they do not propagate the orbit or include perturbations. The existing telemetry recorder remains in-memory and trajectory comparison remains piecewise-linear diagnostics.
+Mission phases schedule workflows and registered events; they do not automatically implement engine cutoff, physical stage mass transitions, separation contact mechanics, GNC, payload deployment or recovery physics. Replay uses a non-cryptographic FNV-1a 64-bit change-detection fingerprint, not a signature or authenticity proof. Evidence covers only inputs and snapshots included in the manifest. Osculating elements are instantaneous two-body descriptors and require a suitable inertial Cartesian state relative to the named primary; they do not propagate the orbit or include perturbations. The Hohmann calculator is an analytical two-body reference between coplanar circular orbits; it reports two instantaneous tangential impulses and transfer time, not a propagated trajectory, launch window, vehicle performance or feasibility result. Its caller-supplied gravitational-parameter provenance and inertial-frame declaration are not independently authenticated. Perturbations and uncertainty are excluded. The existing telemetry recorder remains in-memory and trajectory comparison remains piecewise-linear diagnostics.
 
 Exit condition: mission inputs, solver/model/data provenance, phase-boundary events and committed snapshots are traceable; repeated runs with identical included inputs produce matching replay evidence. The implemented baseline passed strict TypeScript checking, production build and the complete Node suite (**103 passed, 0 failed**) for commit 4269eeffa634718bdbdb974e7769bcfab843160b. Durable storage, flight-data correlation and operational qualification remain separate requirements. The existing telemetry recorder is in-memory only; trajectory comparison is not a high-order interpolator or validation against flight data.
 

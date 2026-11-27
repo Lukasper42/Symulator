@@ -47,6 +47,7 @@ The diagram expresses allowed dependency direction, not runtime behavior. It doe
 | `simulation-core` | Scenario, model, event, immutable snapshot, run lifecycle, and deterministic orchestration runtime | `foundation`, `vehicle-models`; runtime implementations remain independent of application and adapter modules |
 | `telemetry` | Immutable sample/frame contracts, append-only in-memory recording, archive restore/replay and channel queries | `foundation`, `mathematics`, read-only core snapshots |
 | `mission-analysis` | Validated mission phases, boundary event scheduling, provenance manifests and replay evidence | `foundation`, `simulation-core` |
+| `mission-design` | Pre-flight analytical transfer design and explicit delta-v/time trade outputs | `foundation` |
 | `trajectory-analysis` | Frame/epoch-checked trajectory summaries and time-aligned run comparison | `foundation`, `mathematics` |
 | `visualization-3d` | Renderer-agnostic scene/frame/data-adapter contracts | `foundation`, `mathematics`, `coordinate-systems`, telemetry/view contracts; never a concrete renderer |
 | `configuration` | Versioned simulation/configuration document contracts and validation reporting types | `foundation` |
@@ -91,6 +92,12 @@ The handoff is deterministic and stateless. It does not convert time standards, 
 The telemetry module is an outer read-only consumer of immutable simulation snapshots. Its in-memory recorder validates simulation/scenario identity, contiguous snapshot sequence, non-decreasing run time, exact equality between each sample instant and its snapshot instant, unique channel IDs per frame, finite numeric values and explicit SI unit labels. Archives carry a schema version and can be restored or replayed sequentially into any supplied telemetry sink. The recorder does not choose a file format, database, clock, transport or persistence provider.
 
 The trajectory-analysis module consumes caller-sampled position/velocity vectors. The caller must identify the primary body, inertial frame and spherical reference radius; positions are relative to the primary-body centre and all samples must share one explicit epoch/time standard and be strictly time ordered. Altitude is computed as radius minus the supplied reference radius. Path length is a sampled polyline estimate. Run comparison uses linear interpolation on the union of sample times within the common interval; it is a diagnostic metric and not a dense-output ODE interpolant, uncertainty estimator or flight-data validation method.
+
+## Mission-design circular Hohmann reference boundary
+
+The `mission-design` module provides `computeCircularHohmannTransfer`, a pre-flight analytical reference for transfer between two distinct coplanar circular orbit radii about one caller-identified primary body. The request supplies SI radii measured from the same primary-body centre, the positive gravitational parameter in m³/s², an explicit source ID/version/URI for that parameter, and a caller-declared inertial frame. The output preserves those identities and assumptions, reports circular and transfer speeds, signed tangential departure/arrival impulses, total delta-v magnitude and the half-period transfer time.
+
+The model is limited to a Newtonian single-primary two-body ellipse and two instantaneous tangential impulses. It does not construct or propagate a Cartesian trajectory, calculate orbit phase or launch windows, perform plane changes, model finite burns or vehicle/propellant capability, include perturbations, or propagate uncertainty. The caller must ensure that the gravitational-parameter source corresponds to the selected primary body and that the supplied frame is inertial. The calculation is independent of in-flight guidance/control and does not establish mission or vehicle feasibility.
 
 ## Dependency rules
 

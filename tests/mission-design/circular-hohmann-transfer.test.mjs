@@ -1,0 +1,162 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { PHYSICAL_CONSTANTS, identifier, si } from "../../dist/foundation/index.js";
+import {
+  CIRCULAR_HOHMANN_TRANSFER_MODEL_VERSION,
+  computeCircularHohmannTransfer,
+} from "../../dist/mission-design/index.js";
+
+const earthMu = PHYSICAL_CONSTANTS.earth.standardGravitationalParameter;
+const source = Object.freeze({
+  id: "earth-gravitational-parameter",
+  version: "test-reference-v1",
+  uri: "urn:symulator:test:earth-gravitational-parameter",
+});
+
+function request(
+  initialRadius = 7_000_000,
+  targetRadius = 42_164_000,
+  overrides = {},
+) {
+  return {
+    primaryBody: identifier("earth"),
+    inertialFrame: identifier("earth-centred-inertial-test-frame"),
+    gravitationalParameter: earthMu,
+    gravitationalParameterSource: source,
+    initialCircularOrbitRadius: si.meters(initialRadius),
+    targetCircularOrbitRadius: si.meters(targetRadius),
+    ...overrides,
+  };
+}
+
+function value(result) {
+  assert.equal(result.ok, true, result.ok ? undefined : result.error.message);
+  return result.value;
+}
+
+function close(actual, expected, tolerance) {
+  assert.ok(
+    Math.abs(actual - expected) <= tolerance,
+    "Expected " + actual + " to be within " + tolerance + " of " + expected,
+  );
+}
+
+test("Earth LEO-to-GEO Hohmann transfer matches independent closed-form reference values", () => {
+  const plan = value(computeCircularHohmannTransfer(request()));
+  assert.equal(plan.modelVersion, CIRCULAR_HOHMANN_TRANSFER_MODEL_VERSION);
+  assert.equal(plan.primaryBody, "earth");
+  assert.equal(plan.inertialFrame, "earth-centred-inertial-test-frame");
+  assert.equal(plan.direction, "outward");
+  assert.equal(plan.assumptions.orbitGeometry, "coplanar-circular");
+  assert.equal(plan.assumptions.maneuver, "two-instantaneous-tangential-impulses");
+  assert.equal(plan.assumptions.uncertainty, "not-propagated");
+  assert.deepEqual(plan.gravitationalParameterSource, source);
+
+  close(plan.transferSemiMajorAxis, 24_582_000, 0);
+  close(plan.initialCircularSpeed, 7_546.053290107542, 1e-9);
+  close(plan.departureTransferSpeed, 9_882.849072493746, 1e-9);
+  close(plan.targetCircularSpeed, 3_074.6662841276843, 1e-9);
+  close(plan.arrivalTransferSpeed, 1_640.734833209758, 1e-9);
+  close(plan.departureDeltaV, 2_336.7957823862034, 1e-8);
+  close(plan.arrivalDeltaV, 1_433.9314509179262, 1e-8);
+  close(plan.totalDeltaVMagnitude, 3_770.7272333041296, 1e-8);
+  close(plan.transferTime, 19_178.15420570903, 1e-8);
+
+  const mu = Number(earthMu);
+  const r1 = Number(plan.initialCircularOrbitRadius);
+  const r2 = Number(plan.targetCircularOrbitRadius);
+  const a = Number(plan.transferSemiMajorAxis);
+  const departureEnergy =
+    Number(plan.departureTransferSpeed) ** 2 / 2 - mu / r1;
+  const arrivalEnergy =
+    Number(plan.arrivalTransferSpeed) ** 2 / 2 - mu / r2;
+  const referenceEnergy = -mu / (2 * a);
+  close(departureEnergy, referenceEnergy, Math.abs(referenceEnergy) * 1e-12);
+  close(arrivalEnergy, referenceEnergy, Math.abs(referenceEnergy) * 1e-12);
+
+  const departureAngularMomentum = r1 * Number(plan.departureTransferSpeed);
+  const arrivalAngularMomentum = r2 * Number(plan.arrivalTransferSpeed);
+  close(
+    departureAngularMomentum,
+    arrivalAngularMomentum,
+    departureAngularMomentum * 1e-12,
+  );
+});
+
+test("inward transfer has retrograde signed impulses and reverses the outward burn magnitudes", () => {
+  const outward = value(computeCircularHohmannTransfer(request()));
+  const inward = value(computeCircularHohmannTransfer(request(42_164_000, 7_000_000)));
+
+  assert.equal(inward.direction, "inward");
+  assert.ok(Number(inward.departureDeltaV) < 0);
+  assert.ok(Number(inward.arrivalDeltaV) < 0);
+  close(
+    Math.abs(Number(inward.departureDeltaV)),
+    Number(outward.arrivalDeltaV),
+    1e-8,
+  );
+  close(
+    Math.abs(Number(inward.arrivalDeltaV)),
+    Number(outward.departureDeltaV),
+    1e-8,
+  );
+  close(inward.totalDeltaVMagnitude, outward.totalDeltaVMagnitude, 1e-8);
+  close(inward.transferTime, outward.transferTime, 1e-8);
+});
+
+test("uniform radius scaling obeys delta-v and transfer-time dimensional scaling", () => {
+  const baseline = value(computeCircularHohmannTransfer(request()));
+  const scaled = value(computeCircularHohmannTransfer(request(28_000_000, 168_656_000)));
+
+  close(
+    Number(scaled.totalDeltaVMagnitude) / Number(baseline.totalDeltaVMagnitude),
+    0.5,
+    1e-14,
+  );
+  close(
+    Number(scaled.transferTime) / Number(baseline.transferTime),
+    8,
+    1e-12,
+  );
+});
+
+test("identical inputs are deterministic and the returned plan is immutable", () => {
+  const first = value(computeCircularHohmannTransfer(request()));
+  const second = value(computeCircularHohmannTransfer(request()));
+  assert.deepEqual(first, second);
+  assert.ok(Object.isFrozen(first));
+  assert.ok(Object.isFrozen(first.gravitationalParameterSource));
+  assert.ok(Object.isFrozen(first.assumptions));
+});
+
+test("invalid identities, provenance, radii, and gravitational parameters are rejected", () => {
+  const cases = [
+    request(7_000_000, 7_000_000),
+    request(0, 42_164_000),
+    request(7_000_000, -1),
+    request(7_000_000, 42_164_000, { gravitationalParameter: si.cubicMetersPerSecondSquared(0) }),
+    request(7_000_000, 42_164_000, { gravitationalParameter: si.cubicMetersPerSecondSquared(-1) }),
+    request(7_000_000, 42_164_000, { primaryBody: "" }),
+    request(7_000_000, 42_164_000, { inertialFrame: " " }),
+    request(7_000_000, 42_164_000, { gravitationalParameterSource: { id: "mu", version: "", uri: "urn:test" } }),
+    request(7_000_000, 42_164_000, { initialCircularOrbitRadius: Number.NaN }),
+  ];
+
+  for (const candidate of cases) {
+    const result = computeCircularHohmannTransfer(candidate);
+    assert.equal(result.ok, false);
+    assert.equal(result.error.code, "validation.failed");
+  }
+});
+
+test("derived Float64 overflow is reported instead of returning a non-finite plan", () => {
+  const result = computeCircularHohmannTransfer({
+    ...request(),
+    gravitationalParameter: Number.MAX_VALUE,
+    initialCircularOrbitRadius: 0.5,
+    targetCircularOrbitRadius: 1,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "validation.failed");
+});

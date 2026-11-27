@@ -1,0 +1,254 @@
+import { err, ok, si } from "../foundation/index.js";
+import type {
+  CubicMetersPerSecondSquared,
+  DomainError,
+  Meters,
+  MetersPerSecond,
+  Result,
+  Seconds,
+  CelestialBodyId,
+  ReferenceFrameId,
+} from "../foundation/index.js";
+
+export const CIRCULAR_HOHMANN_TRANSFER_MODEL_VERSION: "circular-hohmann-v1" = "circular-hohmann-v1";
+
+export interface MissionDesignDataSourceReference {
+  readonly id: string;
+  readonly version: string;
+  readonly uri: string;
+}
+
+export interface CircularHohmannTransferRequest {
+  readonly primaryBody: CelestialBodyId;
+  /** Caller-declared inertial frame in which both circular orbits are defined. */
+  readonly inertialFrame: ReferenceFrameId;
+  readonly gravitationalParameter: CubicMetersPerSecondSquared;
+  readonly gravitationalParameterSource: MissionDesignDataSourceReference;
+  /** Initial circular-orbit radius from the primary-body centre, metres. */
+  readonly initialCircularOrbitRadius: Meters;
+  /** Target circular-orbit radius from the same primary-body centre, metres. */
+  readonly targetCircularOrbitRadius: Meters;
+}
+
+export type CircularHohmannTransferDirection = "outward" | "inward";
+
+/**
+ * Analytical two-impulse reference transfer between coplanar circular orbits.
+ * Delta-v values are signed along the local prograde direction at each burn.
+ */
+export interface CircularHohmannTransfer {
+  readonly modelVersion: typeof CIRCULAR_HOHMANN_TRANSFER_MODEL_VERSION;
+  readonly primaryBody: CelestialBodyId;
+  readonly inertialFrame: ReferenceFrameId;
+  readonly gravitationalParameter: CubicMetersPerSecondSquared;
+  readonly gravitationalParameterSource: MissionDesignDataSourceReference;
+  readonly initialCircularOrbitRadius: Meters;
+  readonly targetCircularOrbitRadius: Meters;
+  readonly transferSemiMajorAxis: Meters;
+  readonly initialCircularSpeed: MetersPerSecond;
+  readonly departureTransferSpeed: MetersPerSecond;
+  readonly targetCircularSpeed: MetersPerSecond;
+  readonly arrivalTransferSpeed: MetersPerSecond;
+  /** Signed tangential impulse at departure; positive is prograde. */
+  readonly departureDeltaV: MetersPerSecond;
+  /** Signed tangential impulse at arrival; positive is prograde. */
+  readonly arrivalDeltaV: MetersPerSecond;
+  readonly departureDeltaVMagnitude: MetersPerSecond;
+  readonly arrivalDeltaVMagnitude: MetersPerSecond;
+  readonly totalDeltaVMagnitude: MetersPerSecond;
+  readonly transferTime: Seconds;
+  readonly direction: CircularHohmannTransferDirection;
+  readonly assumptions: {
+    readonly orbitGeometry: "coplanar-circular";
+    readonly gravity: "single-primary-point-mass";
+    readonly maneuver: "two-instantaneous-tangential-impulses";
+    readonly perturbations: "excluded";
+    readonly uncertainty: "not-propagated";
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function invalid(message: string): DomainError {
+  return Object.freeze({ name: "DomainError", code: "validation.failed", message });
+}
+
+/**
+ * Compute an ideal Hohmann transfer from one circular radius to another.
+ *
+ * The caller is responsible for ensuring that the gravitational-parameter
+ * source belongs to primaryBody and that inertialFrame is physically inertial.
+ * This function does not propagate a Cartesian trajectory or infer a launch
+ * epoch, orbit phase, vehicle capability, or uncertainty.
+ */
+export function computeCircularHohmannTransfer(
+  request: CircularHohmannTransferRequest,
+): Result<CircularHohmannTransfer, DomainError> {
+  const candidate: unknown = request;
+  if (!isRecord(candidate)) {
+    return err(invalid("A Hohmann transfer request must be a non-null object."));
+  }
+
+  const primaryBody = candidate["primaryBody"];
+  const inertialFrame = candidate["inertialFrame"];
+  const gravitationalParameter = candidate["gravitationalParameter"];
+  const sourceCandidate = candidate["gravitationalParameterSource"];
+  const initialRadius = candidate["initialCircularOrbitRadius"];
+  const targetRadius = candidate["targetCircularOrbitRadius"];
+
+  if (
+    !isNonEmptyString(primaryBody) ||
+    !isNonEmptyString(inertialFrame) ||
+    typeof gravitationalParameter !== "number" ||
+    !Number.isFinite(gravitationalParameter) ||
+    gravitationalParameter <= 0 ||
+    !isRecord(sourceCandidate) ||
+    typeof initialRadius !== "number" ||
+    !Number.isFinite(initialRadius) ||
+    initialRadius <= 0 ||
+    typeof targetRadius !== "number" ||
+    !Number.isFinite(targetRadius) ||
+    targetRadius <= 0
+  ) {
+    return err(invalid(
+      "The request requires primary-body and inertial-frame IDs, a positive finite gravitational parameter, and positive finite SI orbit radii.",
+    ));
+  }
+
+  const sourceId = sourceCandidate["id"];
+  const sourceVersion = sourceCandidate["version"];
+  const sourceUri = sourceCandidate["uri"];
+  if (
+    !isNonEmptyString(sourceId) ||
+    !isNonEmptyString(sourceVersion) ||
+    !isNonEmptyString(sourceUri)
+  ) {
+    return err(invalid(
+      "The gravitational-parameter source requires non-empty ID, version, and URI fields.",
+    ));
+  }
+
+  if (initialRadius === targetRadius) {
+    return err(invalid("Initial and target circular radii are equal; no transfer is required."));
+  }
+
+  // Halving before addition avoids overflow for two large, finite radii.
+  const semiMajorAxis = initialRadius / 2 + targetRadius / 2;
+  if (
+    !Number.isFinite(semiMajorAxis) ||
+    semiMajorAxis <= 0 ||
+    semiMajorAxis <= Math.min(initialRadius, targetRadius) ||
+    semiMajorAxis >= Math.max(initialRadius, targetRadius)
+  ) {
+    return err(invalid("The transfer semi-major axis is not representable at Float64 precision for these radii."));
+  }
+
+  const initialSpeedSquared = gravitationalParameter / initialRadius;
+  const targetSpeedSquared = gravitationalParameter / targetRadius;
+  if (
+    !Number.isFinite(initialSpeedSquared) ||
+    initialSpeedSquared <= 0 ||
+    !Number.isFinite(targetSpeedSquared) ||
+    targetSpeedSquared <= 0
+  ) {
+    return err(invalid("Circular-orbit speed squared is outside the positive finite Float64 range."));
+  }
+
+  const initialCircularSpeed = Math.sqrt(initialSpeedSquared);
+  const targetCircularSpeed = Math.sqrt(targetSpeedSquared);
+
+  // Vis-viva written as v = sqrt(mu/r) * sqrt(2 - r/a). The dimensionless
+  // factor avoids forming 2/r - 1/a, which is less well scaled for small r.
+  const departureFactor = 2 - initialRadius / semiMajorAxis;
+  const arrivalFactor = 2 - targetRadius / semiMajorAxis;
+  if (
+    !Number.isFinite(departureFactor) ||
+    departureFactor <= 0 ||
+    !Number.isFinite(arrivalFactor) ||
+    arrivalFactor <= 0
+  ) {
+    return err(invalid("The transfer ellipse is not representable for the supplied orbit radii."));
+  }
+
+  const departureTransferSpeed = initialCircularSpeed * Math.sqrt(departureFactor);
+  const arrivalTransferSpeed = targetCircularSpeed * Math.sqrt(arrivalFactor);
+  const departureDeltaV = departureTransferSpeed - initialCircularSpeed;
+  const arrivalDeltaV = targetCircularSpeed - arrivalTransferSpeed;
+  const direction: CircularHohmannTransferDirection =
+    targetRadius > initialRadius ? "outward" : "inward";
+  const directionSign = direction === "outward" ? 1 : -1;
+
+  if (
+    ![
+      initialCircularSpeed,
+      targetCircularSpeed,
+      departureTransferSpeed,
+      arrivalTransferSpeed,
+      departureDeltaV,
+      arrivalDeltaV,
+    ].every(Number.isFinite) ||
+    departureTransferSpeed <= 0 ||
+    arrivalTransferSpeed <= 0 ||
+    departureDeltaV * directionSign <= 0 ||
+    arrivalDeltaV * directionSign <= 0
+  ) {
+    return err(invalid(
+      "The transfer speeds or impulse differences are not resolvable as finite Float64 values for these inputs.",
+    ));
+  }
+
+  const departureDeltaVMagnitude = Math.abs(departureDeltaV);
+  const arrivalDeltaVMagnitude = Math.abs(arrivalDeltaV);
+  const totalDeltaVMagnitude = departureDeltaVMagnitude + arrivalDeltaVMagnitude;
+  const transferTimeSeconds = Math.PI * semiMajorAxis * Math.sqrt(semiMajorAxis / gravitationalParameter);
+  if (
+    !Number.isFinite(totalDeltaVMagnitude) ||
+    totalDeltaVMagnitude <= 0 ||
+    !Number.isFinite(transferTimeSeconds) ||
+    transferTimeSeconds <= 0
+  ) {
+    return err(invalid("Total delta-v or transfer time is outside the positive finite Float64 range."));
+  }
+
+  const source: MissionDesignDataSourceReference = Object.freeze({
+    id: sourceId,
+    version: sourceVersion,
+    uri: sourceUri,
+  });
+  const assumptions: CircularHohmannTransfer["assumptions"] = Object.freeze({
+    orbitGeometry: "coplanar-circular",
+    gravity: "single-primary-point-mass",
+    maneuver: "two-instantaneous-tangential-impulses",
+    perturbations: "excluded",
+    uncertainty: "not-propagated",
+  });
+
+  return ok(Object.freeze({
+    modelVersion: CIRCULAR_HOHMANN_TRANSFER_MODEL_VERSION,
+    primaryBody: request.primaryBody,
+    inertialFrame: request.inertialFrame,
+    gravitationalParameter: si.cubicMetersPerSecondSquared(gravitationalParameter),
+    gravitationalParameterSource: source,
+    initialCircularOrbitRadius: si.meters(initialRadius),
+    targetCircularOrbitRadius: si.meters(targetRadius),
+    transferSemiMajorAxis: si.meters(semiMajorAxis),
+    initialCircularSpeed: si.metersPerSecond(initialCircularSpeed),
+    departureTransferSpeed: si.metersPerSecond(departureTransferSpeed),
+    targetCircularSpeed: si.metersPerSecond(targetCircularSpeed),
+    arrivalTransferSpeed: si.metersPerSecond(arrivalTransferSpeed),
+    departureDeltaV: si.metersPerSecond(departureDeltaV),
+    arrivalDeltaV: si.metersPerSecond(arrivalDeltaV),
+    departureDeltaVMagnitude: si.metersPerSecond(departureDeltaVMagnitude),
+    arrivalDeltaVMagnitude: si.metersPerSecond(arrivalDeltaVMagnitude),
+    totalDeltaVMagnitude: si.metersPerSecond(totalDeltaVMagnitude),
+    transferTime: si.seconds(transferTimeSeconds),
+    direction,
+    assumptions,
+  }));
+}
