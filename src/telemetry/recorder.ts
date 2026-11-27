@@ -21,6 +21,21 @@ const ARCHIVE_VERSION = "telemetry-archive-v1" as const;
 function failure(message: string, code: DomainError["code"] = "validation.failed"): DomainError {
   return Object.freeze({ name: "DomainError", code, message });
 }
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isTelemetryArchive(value: unknown): value is TelemetryArchive {
+  if (!isRecord(value) || value.schemaVersion !== ARCHIVE_VERSION ||
+      typeof value.simulationId !== "string" || value.simulationId.trim().length === 0 ||
+      typeof value.scenarioId !== "string" || value.scenarioId.trim().length === 0 ||
+      !Array.isArray(value.frames)) return false;
+  return value.frames.every((frame) =>
+    isRecord(frame) && isRecord(frame.snapshot) && Array.isArray(frame.samples)
+  );
+}
+
 function sameInstant(a: TimeInstant, b: TimeInstant): boolean {
   return a.epoch.iso8601 === b.epoch.iso8601 && a.epoch.standard === b.epoch.standard && a.elapsed === b.elapsed;
 }
@@ -131,11 +146,10 @@ export function createInMemoryTelemetryRecorder(simulationId: SimulationId, scen
   return Object.freeze(recorder);
 }
 
-export async function restoreTelemetryArchive(archive: TelemetryArchive): Promise<Result<TelemetryRecorder, DomainError>> {
-  if (typeof archive !== "object" || archive === null || archive.schemaVersion !== ARCHIVE_VERSION ||
-      !Array.isArray(archive.frames) || typeof archive.simulationId !== "string" ||
-      archive.simulationId.trim().length === 0 || typeof archive.scenarioId !== "string" ||
-      archive.scenarioId.trim().length === 0) return err(failure("Telemetry archive header or schema version is invalid."));
+export async function restoreTelemetryArchive(archive: unknown): Promise<Result<TelemetryRecorder, DomainError>> {
+  if (!isTelemetryArchive(archive)) {
+    return err(failure("Telemetry archive header, frame structure, or schema version is invalid."));
+  }
   const recorder = createInMemoryTelemetryRecorder(archive.simulationId, archive.scenarioId);
   for (const frame of archive.frames) {
     const saved = await recorder.publish(frame);

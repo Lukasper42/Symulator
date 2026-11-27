@@ -127,7 +127,7 @@ The validator rejects unsupported schema versions, missing fields, unsafe proven
 
 The schema records `uncertaintyModel: "not-propagated"` because the current flight model does not propagate uncertainty. The initial altitude is checked against the atmosphere model's geometric-altitude envelope, but the validator cannot guarantee the complete trajectory remains inside that envelope. The model's atmosphere source and version are taken from `US_STANDARD_ATMOSPHERE_1976`; its reference radius is enforced exactly to avoid mixing incompatible altitude datums.
 
-Schema v1 remains a narrow Earth single-burn input contract, not a general mission editor or mission sequencer. Its application mapping and headless execution are described below. It does not provide durable document storage, an interactive host UI, or a concrete rendering engine.
+Schema v1 remains a narrow Earth single-burn input contract, not a general mission editor or mission sequencer. Its application mapping and headless execution are described below. It does not provide general-purpose configuration storage, an interactive host UI, or a concrete rendering engine. Mission execution results have a separate versioned local-file persistence boundary.
 
 ## Propellant-tank mass-property boundary
 
@@ -147,7 +147,7 @@ The public serial-stage mass-state API treats `activeStageIndex` as the first at
 
 The ODE solver is asynchronous. It is deliberately not adapted to the deterministic kernel's synchronous `SimulationModel.advance` contract, and the use case does not claim that a kernel `SimulationRun` was created. The application opts into the solver's accepted-state history and creates one telemetry frame for the initial state and each accepted fifth-order step endpoint. Rejected trial steps are omitted; when an event is located inside a trial step, the root-located event state is the final sample and the overshooting trial endpoint is not published. Every sample retains its exact simulation instant, inertial frame, SI channels and model/source provenance. This is an adaptive, non-uniform sample sequence, not dense output: no intermediate state is interpolated, and a renderer may draw only the polyline through these propagated samples. History is not included in restart checkpoints. The six-DOF baseline's constant body inertia and unpropagated uncertainty are explicit limitations.
 
-The Node CLI is a host adapter, not part of the simulation core. It reads a JSON mission document (maximum 1 MiB), validates it through the application use case, and writes a JSON execution result to a new file. Existing output paths are never overwritten. This export is not a durable repository adapter: there is no automatic reload/migration workflow, and the CLI does not provide pause/resume, UI, or rendering.
+The Node CLI is a host adapter, not part of the simulation core. It reads a JSON mission document (maximum 1 MiB), validates it through the application use case, and writes a versioned mission-result envelope to a new file. Existing output paths are never overwritten. `npm run inspect-result` reloads the file, verifies its canonical-JSON SHA-256 digest, revalidates the original mission document and restores the telemetry archive. The file adapter is create-only; it does not implement mutable `DocumentRepository` updates, database/cloud storage, backups or automatic migrations. The CLI does not provide pause/resume, UI, or rendering.
 
 
 ## Piecewise-constant propellant tank state boundary
@@ -175,3 +175,12 @@ The public `vehicle-models` API exposes `evaluateCylindricalPropellantMassProper
 For the versioned uniform cylindrical liquid-column approximation, `m = rho*pi*r²*h`, `hDot = -mdot/(rho*pi*r²)`, and `rCOM = rBottom + h*axis/2`. The principal inertia derivatives are `IparallelDot = -mdot*r²/2` and `IperpendicularDot = -mdot*(r²+h²)/4`; the fixed tank axis orients the tensor into body coordinates. The implementation rejects positive flow from an empty tank and rates that cannot be represented by the Float64 geometry state.
 
 These are derivatives of the propellant component only. They are not the aggregate vehicle `dot(I)` or centre-of-mass rate, and they do not supply moving-origin transport, exhaust angular-momentum flux, or the open-system Euler equations. The six-DOF solver remains constant-inertia until those terms are derived and independently validated.
+
+
+## Versioned local mission-result persistence
+
+The persistence module exports `restoreMissionResultPayload(raw)`, a platform-neutral restoration boundary. It revalidates the embedded schema-v1 mission document, restores the telemetry archive through `restoreTelemetryArchive`, and checks that simulation/scenario identity, first and final instants, configured mission interval and accepted-step count agree. It does not convert time standards or infer missing samples.
+
+The Node host adapter lives in `scripts/mission-result-store.mjs`; Node filesystem and crypto dependencies remain outside the TypeScript simulation/application core. The envelope format is `symulator-mission-result`, schema version `1`, with a SHA-256 digest over canonical JSON payload bytes. Canonicalization rejects cycles, non-finite numbers, sparse arrays, accessors, symbols and non-plain objects. The digest detects accidental modification only; it is not authentication or a signature.
+
+Creation is no-overwrite: a mode-0600 temporary file is written and synchronized in the destination directory, then atomically published with a hard link. The containing directory is synchronized before success is reported. The loader bounds files to 256 MiB, checks UTF-8/JSON, verifies the digest in constant time, then invokes the TypeScript domain restoration boundary. The adapter requires a filesystem supporting same-directory hard links and directory synchronization; it deliberately has no unsafe fallback. Unsupported schema versions are rejected. No migration is registered until a version-specific migration and regression tests exist.

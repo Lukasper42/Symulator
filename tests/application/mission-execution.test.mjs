@@ -4,113 +4,12 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { loadMissionResultFile } from "../../scripts/mission-result-store.mjs";
+import { missionDocument } from "../fixtures/mission-document.mjs";
 
-import { US_STANDARD_ATMOSPHERE_1976 } from "../../dist/atmospheric-models/index.js";
 import { executeMissionConfiguration } from "../../dist/application/index.js";
 import { restoreTelemetryArchive } from "../../dist/telemetry/index.js";
 import { projectTelemetryArchive } from "../../dist/visualization-3d/index.js";
-
-const referenceRadius = Number(US_STANDARD_ATMOSPHERE_1976.earthReferenceRadius);
-
-function missionDocument(overrides = {}) {
-  // Synthetic values exercise application wiring only; they are not Earth, vehicle, engine or trajectory reference data.
-  const body = {
-    name: "Synthetic headless application test",
-    simulation: {
-      simulationId: "simulation-application-01",
-      runId: "run-application-01",
-      scenarioId: "scenario-application-01",
-      epoch: { iso8601: "2026-01-01T00:00:00Z", standard: "UTC" },
-      startElapsedSeconds: 0,
-      endElapsedSeconds: 10,
-      ...overrides.simulation,
-    },
-    frame: {
-      id: "earth-inertial-reference",
-      origin: "earth-center",
-      handedness: "right-handed",
-      zAxis: "earth-spin-axis",
-      xAxisReference: "Synthetic test axis at the declared epoch",
-      sourceUri: "https://example.invalid/frame-definition",
-    },
-    environment: {
-      primaryBody: "earth",
-      referenceRadiusMeters: referenceRadius,
-      atmosphereModelId: US_STANDARD_ATMOSPHERE_1976.id,
-      atmosphereModelVersion: US_STANDARD_ATMOSPHERE_1976.version,
-      atmosphereAngularVelocityInertialRadiansPerSecond: { x: 0, y: 0, z: 1e-4 },
-      windVelocityInertialMetersPerSecond: { x: 0, y: 0, z: 0 },
-    },
-    vehicle: {
-      id: "vehicle-application-01",
-      version: "synthetic-vehicle-v1",
-      sourceUri: "https://example.invalid/vehicle",
-      initialStateSourceUri: "https://example.invalid/initial-state",
-      dryMassKilograms: 1000,
-      payloadMassKilograms: 100,
-      initialPropellantMassKilograms: 100,
-      initialPositionInertialMeters: { x: referenceRadius, y: 0, z: 0 },
-      initialVelocityInertialMetersPerSecond: { x: 0, y: 0, z: 0 },
-      initialAttitudeBodyToInertial: { x: 0, y: 0, z: 0, w: 1 },
-      initialAngularVelocityBodyRadiansPerSecond: { x: 0, y: 0, z: 0 },
-      inertiaTensorBodyKilogramSquareMeters: [
-        1000, 0, 0,
-        0, 1200, 0,
-        0, 0, 1400,
-      ],
-      engineMountPositionBodyMeters: { x: 0, y: 0, z: 0 },
-      thrustDirectionBody: { x: 1, y: 0, z: 0 },
-      throttle: 1,
-      referenceAreaSquareMeters: 10,
-      dragCoefficient: 0,
-      liftCoefficient: 0,
-      liftNormalDirectionBody: { x: 0, y: 1, z: 0 },
-      aerodynamicCenterOfPressureBodyMeters: { x: 0, y: 0, z: 0 },
-      controlMomentBodyNewtonMeters: { x: 0, y: 0, z: 0 },
-      ...overrides.vehicle,
-    },
-    propulsion: {
-      id: "engine-application-01",
-      version: "synthetic-engine-v1",
-      sourceUri: "https://example.invalid/engine",
-      massFlowRateKilogramsPerSecond: 1,
-      exhaustVelocityMetersPerSecond: 3000,
-      nozzleExitAreaSquareMeters: 0.01,
-      nozzleExitPressurePascals: Number(US_STANDARD_ATMOSPHERE_1976.seaLevelPressure),
-    },
-    gravity: {
-      id: "earth-gravity-application",
-      version: "synthetic-gravity-v1",
-      primaryBody: "earth",
-      sourceUri: "https://example.invalid/gravity",
-      gravitationalParameterCubicMetersPerSecondSquared: 1,
-      minimumRadiusMeters: 1,
-    },
-    integrator: {
-      absoluteTolerances: Array.from({ length: 14 }, () => 1e-6),
-      relativeTolerance: 1e-8,
-      initialStepSeconds: 0.01,
-      minimumStepSeconds: 1e-6,
-      maximumStepSeconds: 0.1,
-      maximumAcceptedSteps: 10000,
-      maximumRejectedSteps: 1000,
-      safetyFactor: 0.9,
-      minimumFactor: 0.2,
-      maximumFactor: 5,
-      eventTimeToleranceSeconds: 1e-9,
-      maximumEventIterations: 64,
-      ...overrides.integrator,
-    },
-    attitudeRegulationController: null,
-    uncertaintyModel: "not-propagated",
-  };
-  return {
-    id: "mission-application-01",
-    kind: "mission",
-    schemaVersion: "1",
-    body,
-  };
-}
 
 test("executes a validated mission and records every actual accepted six-DOF state", async () => {
   const result = await executeMissionConfiguration(missionDocument());
@@ -238,7 +137,7 @@ test("rejects invalid mission input before invoking the physical model", async (
   assert.equal(result.error.code, "validation.failed");
 });
 
-test("headless CLI writes a new result file and refuses to overwrite it", async () => {
+test("headless CLI writes an atomic versioned result that can be restored and inspected", async () => {
   const directory = await mkdtemp(join(tmpdir(), "symulator-mission-"));
   const inputPath = join(directory, "mission.json");
   const outputPath = join(directory, "result.json");
@@ -250,9 +149,22 @@ test("headless CLI writes a new result file and refuses to overwrite it", async 
       { cwd: process.cwd(), encoding: "utf8" },
     );
     assert.equal(first.status, 0, first.stderr);
-    const saved = JSON.parse(await readFile(outputPath, "utf8"));
-    assert.ok(saved.telemetryArchive.frames.length > 2);
-    assert.equal(saved.telemetrySampling, "initial-and-accepted-step-endpoints");
+    const savedText = await readFile(outputPath, "utf8");
+    const restored = await loadMissionResultFile(outputPath);
+    assert.ok(restored.telemetryArchive.frames.length > 2);
+    assert.equal(restored.integration.status, "completed");
+    assert.equal(
+      restored.telemetryArchive.frames.length,
+      restored.integration.statistics.acceptedSteps + 1,
+    );
+
+    const inspected = spawnSync(
+      process.execPath,
+      ["scripts/inspect-mission-result.mjs", outputPath],
+      { cwd: process.cwd(), encoding: "utf8" },
+    );
+    assert.equal(inspected.status, 0, inspected.stderr);
+    assert.match(inspected.stdout, /Verified mission result/);
 
     const second = spawnSync(
       process.execPath,
@@ -261,8 +173,7 @@ test("headless CLI writes a new result file and refuses to overwrite it", async 
     );
     assert.equal(second.status, 1);
     assert.match(second.stderr, /never overwritten/);
-    const unchanged = JSON.parse(await readFile(outputPath, "utf8"));
-    assert.deepEqual(unchanged, saved);
+    assert.equal(await readFile(outputPath, "utf8"), savedText);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

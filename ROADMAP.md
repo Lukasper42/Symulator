@@ -1,6 +1,6 @@
 # Roadmap
 
-This roadmap is a sequencing guide, not a claim that every listed capability already exists. Phases 1–5 are implemented and CI-verified for their explicitly documented supported scopes. Phase 6 has host-independent orchestration and a first headless single-burn execution/export path; concrete UI, renderer, pause/resume and durable persistence adapters remain subsequent work.
+This roadmap is a sequencing guide, not a claim that every listed capability already exists. Phases 1–5 are implemented and CI-verified for their explicitly documented supported scopes. Phase 6 has host-independent orchestration, a headless single-burn execution path, renderer-neutral pose projection and a versioned local mission-result save/reload adapter; concrete UI, renderer, pause/resume and general-purpose/database persistence remain subsequent work.
 
 ## Phase 0 — Foundation (complete)
 
@@ -151,7 +151,7 @@ Phase 4 is complete for this documented physical-model and 6-DOF reference scope
 
 ### Remaining Phase 5 scope
 
-- durable telemetry/archive adapters and long-term storage/retrieval;
+- database/cloud telemetry storage, backup/retention and long-term retrieval;
 - explicit trajectory resampling/export and higher-order interpolation when verified dense output is available;
 - covariance propagation, uncertainty/sensitivity analysis and cross-tool comparison against authoritative datasets;
 - perturbed/multi-body, non-coplanar and finite-burn transfers, launch-window/phase-angle analysis and trajectory targeting when authoritative ephemerides, frame/time contracts and explicit mission constraints are available;
@@ -179,11 +179,18 @@ Exit condition: mission inputs, solver/model/data provenance, phase-boundary eve
 - the mission use case opts into optional Dormand–Prince accepted-state history and archives the initial state plus each accepted fifth-order endpoint; event termination records the located root, not the overshooting trial endpoint. This is a non-uniform sample sequence, not dense output;
 - `projectTelemetryArchive` validates an archived telemetry sequence and maps each time-matched vehicle snapshot into an immutable renderer-neutral pose while preserving the declared reference frame, SI-metre position, scalar-last body-to-reference-frame attitude and exact simulation instant; it rejects missing/invalid poses and performs no interpolation or wall-clock animation.
 
+### Implemented third increment — versioned local mission-result persistence
+
+- Added `restoreMissionResultPayload(raw)` as a platform-neutral TypeScript boundary that revalidates the original schema-v1 mission document, restores the telemetry archive, and cross-checks simulation/scenario identity, start/final instants, mission interval and accepted-step count.
+- Added a Node-only host adapter that writes a `symulator-mission-result` v1 envelope containing the original mission document, integration summary and telemetry archive. Canonical-JSON SHA-256 detects accidental payload changes; it is not a signature or authenticity proof.
+- Result creation uses a mode-0600 same-directory temporary file, file synchronization and atomic hard-link publication, so existing destinations are never overwritten. The loader enforces a 256 MiB bound, strict UTF-8/JSON, checksum verification and domain restoration. `npm run inspect-result` exercises the reload path.
+- Unsupported versions fail closed. No migration is registered until a later schema version and its explicit migration tests exist. The adapter is create-only local-file storage, not a mutable repository, database, cloud service or backup system.
+
 ### Remaining Phase 6 work
 
 - complete mission authoring and interactive execution in a supported host, including pause/resume and inspection of sampled telemetry;
 - select and integrate a 3D renderer based on tested coordinate, precision and performance requirements;
-- provide durable, versioned configuration and telemetry persistence adapters;
+- provide general-purpose configuration repositories, database/cloud storage and backup/retention;
 - add end-to-end tests that exercise the chosen host and real adapters.
 
 Exit condition: the application can be replaced or run headlessly without changing the simulation core; at least one supported host can create/validate a mission, run/pause/resume it, inspect telemetry, and save/reload results without data loss.
