@@ -36,9 +36,13 @@ export type {
 export {
   advanceCylindricalPropellantTankState,
   createCylindricalPropellantTankState,
+  evaluateCylindricalPropellantMassPropertyRates,
+  CYLINDRICAL_PROPELLANT_MASS_PROPERTY_RATE_MODEL_VERSION,
   CYLINDRICAL_PROPELLANT_TANK_STATE_MODEL_VERSION,
 } from "./cylindrical-propellant-tank-state.js";
 export type {
+  CylindricalPropellantMassPropertyRates,
   CylindricalPropellantTankState,
   CylindricalPropellantTankStateAdvanceResult,
+  InertiaTensorRate,
 } from "./cylindrical-propellant-tank-state.js";

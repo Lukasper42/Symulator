@@ -56,6 +56,12 @@ The kernel is not an ODE solver. Do not place physical integration, unit convers
 
 The GitHub Actions workflow runs `npm ci` and `npm run verify` for pushes to the development branches and pull requests targeting master.
 
+## Cylindrical propellant mass-property derivatives
+
+Use `evaluateCylindricalPropellantMassPropertyRates` from `vehicle-models` with a state returned by the versioned cylindrical tank-state API and the instantaneous non-negative outward propellant mass-flow rate in kg/s. The returned `massRate` is negative for outflow; fill, liquid-column centre and centroidal inertia derivatives are evaluated in the tank's declared body frame and at the state's exact simulation instant. Split the operating interval whenever the supplied mass-flow rate changes, and use the tank-state advance/depletion result to stop at the depletion boundary.
+
+The derivative contract is limited to the uniform-density cylindrical liquid-column model with fixed tank geometry and axis. It provides only the propellant component's derivatives, not aggregate vehicle mass-property derivatives or a complete variable-mass rigid-body equation. Do not feed it directly into the current six-DOF solver as a substitute for moving-reference-origin and exhaust-flux derivation.
+
 ## TVC actuator model boundary
 
 The public `guidance-control` API exposes `evaluateTvcGimbalActuator` as a pure continuous-time derivative evaluator. Supply actual and commanded pitch/yaw angles (rad), maximum symmetric deflection (rad), maximum rate (rad/s), and first-order response time constant (s). The returned rates are derivatives for the caller's ODE state; this function does not advance or mutate actuator positions. Commands outside mechanical travel are rejected. Vehicle-specific parameter values and nozzle-axis rotation geometry must be identified and validated before coupling this model to six-DOF thrust.

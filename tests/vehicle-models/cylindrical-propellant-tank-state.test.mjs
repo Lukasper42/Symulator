@@ -4,6 +4,8 @@ import { createEpoch, createTimeInstant, si } from "../../dist/foundation/index.
 import {
   advanceCylindricalPropellantTankState,
   createCylindricalPropellantTankState,
+  evaluateCylindricalPropellantMassPropertyRates,
+  computeCylindricalPropellantMassComponent,
 } from "../../dist/vehicle-models/index.js";
 
 const epochResult = createEpoch("2026-01-01T00:00:00Z", "UTC");
@@ -269,4 +271,145 @@ test("repeated advances with identical inputs produce identical state and deplet
     si.kilogramsPerSecond(1),
   ));
   assert.deepEqual(first, second);
+});
+
+
+test("evaluates analytic mass, fill, centre and inertia rates for an axial uniform liquid column", () => {
+  const state = value(createCylindricalPropellantTankState(
+    tank(), instant(7), si.dimensionless(0.5),
+  ));
+  const rates = value(evaluateCylindricalPropellantMassPropertyRates(
+    state, si.kilogramsPerSecond(1000),
+  ));
+  close(rates.massRate, -1000);
+  close(rates.heightRate, -1 / Math.PI);
+  close(rates.fillFractionRatePerSecond, -1 / (4 * Math.PI));
+  close(rates.centerOfMassRateBody.x, 0);
+  close(rates.centerOfMassRateBody.y, 0);
+  close(rates.centerOfMassRateBody.z, -1 / (2 * Math.PI));
+  close(rates.inertiaTensorRateBody.m11, -1250);
+  close(rates.inertiaTensorRateBody.m22, -1250);
+  close(rates.inertiaTensorRateBody.m33, -500);
+  close(rates.inertiaTensorRateBody.m12, 0);
+  close(rates.inertiaTensorRateBody.m13, 0);
+  close(rates.inertiaTensorRateBody.m23, 0);
+  close(rates.at.elapsed, 7);
+  assert.equal(Object.isFrozen(rates), true);
+  assert.equal(Object.isFrozen(rates.centerOfMassRateBody), true);
+  assert.equal(Object.isFrozen(rates.inertiaTensorRateBody), true);
+});
+
+test("orients the mass-property derivative tensor along an oblique body-frame tank axis", () => {
+  const state = value(createCylindricalPropellantTankState(
+    tank({ axisDirectionBody: {
+      x: si.dimensionless(3), y: si.dimensionless(0), z: si.dimensionless(4),
+    } }),
+    instant(0),
+    si.dimensionless(0.5),
+  ));
+  const rates = value(evaluateCylindricalPropellantMassPropertyRates(
+    state, si.kilogramsPerSecond(1000),
+  ));
+  close(rates.centerOfMassRateBody.x, -0.3 / Math.PI);
+  close(rates.centerOfMassRateBody.z, -0.4 / Math.PI);
+  close(rates.inertiaTensorRateBody.m11, -980);
+  close(rates.inertiaTensorRateBody.m22, -1250);
+  close(rates.inertiaTensorRateBody.m33, -770);
+  close(rates.inertiaTensorRateBody.m13, 360);
+  close(rates.inertiaTensorRateBody.m31, 360);
+});
+
+test("zero flow returns zero derivatives and an empty tank rejects positive outward flow", () => {
+  const partial = value(createCylindricalPropellantTankState(
+    tank(), instant(0), si.dimensionless(0.5),
+  ));
+  const stopped = value(evaluateCylindricalPropellantMassPropertyRates(
+    partial, si.kilogramsPerSecond(0),
+  ));
+  assert.equal(stopped.massRate, 0);
+  assert.equal(stopped.fillFractionRatePerSecond, 0);
+  assert.deepEqual(stopped.centerOfMassRateBody, { x: 0, y: 0, z: 0 });
+  assert.deepEqual(stopped.inertiaTensorRateBody, {
+    m11: 0, m12: 0, m13: 0, m21: 0, m22: 0, m23: 0, m31: 0, m32: 0, m33: 0,
+  });
+
+  const empty = value(createCylindricalPropellantTankState(
+    tank(), instant(1), si.dimensionless(0),
+  ));
+  assert.equal(evaluateCylindricalPropellantMassPropertyRates(
+    empty, si.kilogramsPerSecond(0),
+  ).ok, true);
+  const invalidFlow = evaluateCylindricalPropellantMassPropertyRates(
+    empty, si.kilogramsPerSecond(1),
+  );
+  assert.equal(invalidFlow.ok, false);
+  assert.equal(invalidFlow.error.code, "validation.failed");
+});
+
+test("rejects invalid flow and forged tank states at the derivative boundary", () => {
+  const state = value(createCylindricalPropellantTankState(
+    tank(), instant(0), si.dimensionless(0.5),
+  ));
+  for (const rate of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(evaluateCylindricalPropellantMassPropertyRates(state, rate).ok, false);
+  }
+  const forged = {
+    ...state,
+    propellantMass: si.kilograms(Number(state.propellantMass) + 1),
+  };
+  const result = evaluateCylindricalPropellantMassPropertyRates(
+    forged, si.kilogramsPerSecond(1),
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "model.incompatible");
+});
+
+test("analytic rates agree with a short independent finite-difference state advance", () => {
+  const definition = tank({
+    bottomCenterBody: {
+      x: si.meters(2), y: si.meters(-1), z: si.meters(3),
+    },
+    axisDirectionBody: {
+      x: si.dimensionless(3), y: si.dimensionless(0), z: si.dimensionless(4),
+    },
+  });
+  const initial = value(createCylindricalPropellantTankState(
+    definition, instant(0), si.dimensionless(0.5),
+  ));
+  const flow = si.kilogramsPerSecond(1000);
+  const rates = value(evaluateCylindricalPropellantMassPropertyRates(initial, flow));
+  const step = 1e-6;
+  const advanced = value(advanceCylindricalPropellantTankState(
+    initial, instant(step), flow,
+  ));
+  const initialSample = value(computeCylindricalPropellantMassComponent(
+    initial.tankDefinition, initial.fillFraction,
+  ));
+  const nextSample = value(computeCylindricalPropellantMassComponent(
+    advanced.state.tankDefinition, advanced.state.fillFraction,
+  ));
+  assert.ok(initialSample.component);
+  assert.ok(nextSample.component);
+  close((Number(advanced.state.propellantMass) - Number(initial.propellantMass)) / step,
+    rates.massRate, 1e-6);
+  for (const axis of ["x", "y", "z"]) {
+    close((nextSample.component.centerOfMassBody[axis] - initialSample.component.centerOfMassBody[axis]) / step,
+      rates.centerOfMassRateBody[axis], 1e-6);
+  }
+  for (const key of ["m11", "m12", "m13", "m21", "m22", "m23", "m31", "m32", "m33"]) {
+    close((nextSample.component.inertiaTensorAboutCenterBody[key] -
+      initialSample.component.inertiaTensorAboutCenterBody[key]) / step,
+      rates.inertiaTensorRateBody[key], 1e-6);
+  }
+});
+
+test("rejects a positive flow whose geometric derivative is below Float64 resolution", () => {
+  const state = value(createCylindricalPropellantTankState(
+    tank(), instant(0), si.dimensionless(0.5),
+  ));
+  const result = evaluateCylindricalPropellantMassPropertyRates(
+    state, Number.MIN_VALUE,
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "validation.failed");
 });

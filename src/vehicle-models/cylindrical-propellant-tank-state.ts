@@ -12,10 +12,12 @@ import type {
   DomainError,
   Kilograms,
   KilogramsPerSecond,
+  MetersPerSecond,
   Result,
   Seconds,
   TimeInstant,
 } from "../foundation/index.js";
+import type { Vector3 } from "../mathematics/index.js";
 import {
   computeCylindricalPropellantMassComponent,
   CYLINDRICAL_PROPELLANT_TANK_MODEL_VERSION,
@@ -28,6 +30,10 @@ import type {
 /** Version of the piecewise-constant propellant mass-flow state transition. */
 export const CYLINDRICAL_PROPELLANT_TANK_STATE_MODEL_VERSION =
   "cylindrical-propellant-tank-state-v1" as const;
+
+/** Version of the analytic mass-property derivative for a uniform liquid column. */
+export const CYLINDRICAL_PROPELLANT_MASS_PROPERTY_RATE_MODEL_VERSION =
+  "cylindrical-liquid-column-rate-v1" as const;
 
 /**
  * Immutable tank fill state. The tank definition is captured so later advances
@@ -52,6 +58,36 @@ export interface CylindricalPropellantTankStateAdvanceResult {
   readonly consumedMass: Kilograms;
   readonly depletionAt: TimeInstant | null;
   readonly unconsumedDuration: Seconds;
+}
+
+/** Symmetric body-frame inertia-tensor derivative; every entry is kg·m²/s. */
+export interface InertiaTensorRate {
+  readonly m11: number;
+  readonly m12: number;
+  readonly m13: number;
+  readonly m21: number;
+  readonly m22: number;
+  readonly m23: number;
+  readonly m31: number;
+  readonly m32: number;
+  readonly m33: number;
+}
+
+/** Instantaneous component mass-property rates at one validated tank state. */
+export interface CylindricalPropellantMassPropertyRates {
+  readonly modelVersion: typeof CYLINDRICAL_PROPELLANT_MASS_PROPERTY_RATE_MODEL_VERSION;
+  readonly tankStateModelVersion: typeof CYLINDRICAL_PROPELLANT_TANK_STATE_MODEL_VERSION;
+  readonly at: TimeInstant;
+  /** Negative for positive outward propellant flow; kg/s. */
+  readonly massRate: KilogramsPerSecond;
+  /** Time derivative of dimensionless fill fraction; 1/s. */
+  readonly fillFractionRatePerSecond: number;
+  /** Liquid-column height derivative along the tank axis; m/s. */
+  readonly heightRate: MetersPerSecond;
+  /** Derivative of the liquid-column centre, expressed in vehicle body axes; m/s. */
+  readonly centerOfMassRateBody: Vector3<MetersPerSecond>;
+  /** Derivative of the liquid-column centroidal inertia, expressed in body axes; kg·m²/s. */
+  readonly inertiaTensorRateBody: InertiaTensorRate;
 }
 
 function invalid(message: string): DomainError {
@@ -169,6 +205,143 @@ function validateState(
   return ok(Object.freeze({
     definition: freezeTankDefinition(state.tankDefinition),
     sample: sample.value,
+  }));
+}
+
+/**
+ * Evaluate the instantaneous mass-property derivative of a validated tank
+ * state for a positive-outward, locally constant mass-flow rate.
+ *
+ * For tank radius r, liquid height h, density rho and area A = pi*r^2:
+ *   m = rho*A*h, hDot = -mdot/(rho*A), fDot = hDot/L
+ *   rCOM = rBottom + (h/2)*axis
+ *   Iparallel = m*r^2/2
+ *   Iperpendicular = m*(3*r^2 + h^2)/12
+ * Therefore IparallelDot = -mdot*r^2/2 and
+ * IperpendicularDot = -mdot*(r^2 + h^2)/4. The fixed tank axis orients
+ * the derivative tensor in the declared vehicle body axes.
+ *
+ * This derivative describes only the uniform cylindrical liquid-column
+ * component. It does not provide the aggregate vehicle inertia derivative,
+ * an exhaust angular-momentum flux, or open-system rigid-body equations.
+ */
+export function evaluateCylindricalPropellantMassPropertyRates(
+  state: CylindricalPropellantTankState,
+  massFlowRate: KilogramsPerSecond,
+): Result<CylindricalPropellantMassPropertyRates, DomainError> {
+  const validated = validateState(state);
+  if (!validated.ok) return validated;
+
+  const rate = Number(massFlowRate);
+  if (!Number.isFinite(rate) || rate < 0) {
+    return err(invalid(
+      "Propellant mass-flow rate must be a finite non-negative outward SI rate in kilograms per second.",
+    ));
+  }
+
+  const zeroRates = (): CylindricalPropellantMassPropertyRates => {
+    const zero = si.metersPerSecond(0);
+    const zeroTensor: InertiaTensorRate = Object.freeze({
+      m11: 0, m12: 0, m13: 0,
+      m21: 0, m22: 0, m23: 0,
+      m31: 0, m32: 0, m33: 0,
+    });
+    return Object.freeze({
+      modelVersion: CYLINDRICAL_PROPELLANT_MASS_PROPERTY_RATE_MODEL_VERSION,
+      tankStateModelVersion: CYLINDRICAL_PROPELLANT_TANK_STATE_MODEL_VERSION,
+      at: freezeInstant(state.at),
+      massRate: si.kilogramsPerSecond(0),
+      fillFractionRatePerSecond: 0,
+      heightRate: zero,
+      centerOfMassRateBody: Object.freeze({ x: zero, y: zero, z: zero }),
+      inertiaTensorRateBody: zeroTensor,
+    });
+  };
+
+  if (Number(validated.value.sample.propellantMass) === 0) {
+    if (rate > 0) {
+      return err(invalid("An empty tank cannot have positive outward propellant mass flow."));
+    }
+    return ok(zeroRates());
+  }
+  if (rate === 0) return ok(zeroRates());
+
+  const definition = validated.value.definition;
+  const radius = Number(definition.internalRadius);
+  const length = Number(definition.internalLength);
+  const density = Number(definition.propellantDensity);
+  const radiusSquared = radius * radius;
+  const area = Math.PI * radiusSquared;
+  const massPerHeight = density * area;
+  const height = length * Number(state.fillFraction);
+  const axisNorm = Math.hypot(
+    Number(definition.axisDirectionBody.x),
+    Number(definition.axisDirectionBody.y),
+    Number(definition.axisDirectionBody.z),
+  );
+  if (
+    ![
+      radiusSquared, area, massPerHeight, height, axisNorm,
+    ].every(Number.isFinite) ||
+    radiusSquared <= 0 || area <= 0 || massPerHeight <= 0 ||
+    height <= 0 || axisNorm <= 0
+  ) {
+    return err(invalid("Tank geometry cannot represent a finite positive mass-property rate."));
+  }
+
+  const axisX = Number(definition.axisDirectionBody.x) / axisNorm;
+  const axisY = Number(definition.axisDirectionBody.y) / axisNorm;
+  const axisZ = Number(definition.axisDirectionBody.z) / axisNorm;
+  const heightRate = -rate / massPerHeight;
+  const fillFractionRate = heightRate / length;
+  const axialInertiaRate = -0.5 * rate * radiusSquared;
+  const transverseInertiaRate = -0.25 * rate * (radiusSquared + height * height);
+  const anisotropyRate = axialInertiaRate - transverseInertiaRate;
+
+  const centerRateX = 0.5 * heightRate * axisX;
+  const centerRateY = 0.5 * heightRate * axisY;
+  const centerRateZ = 0.5 * heightRate * axisZ;
+  const inertiaRate: InertiaTensorRate = Object.freeze({
+    m11: transverseInertiaRate + anisotropyRate * axisX * axisX,
+    m12: anisotropyRate * axisX * axisY,
+    m13: anisotropyRate * axisX * axisZ,
+    m21: anisotropyRate * axisX * axisY,
+    m22: transverseInertiaRate + anisotropyRate * axisY * axisY,
+    m23: anisotropyRate * axisY * axisZ,
+    m31: anisotropyRate * axisX * axisZ,
+    m32: anisotropyRate * axisY * axisZ,
+    m33: transverseInertiaRate + anisotropyRate * axisZ * axisZ,
+  });
+  const centerRate = Object.freeze({
+    x: si.metersPerSecond(centerRateX),
+    y: si.metersPerSecond(centerRateY),
+    z: si.metersPerSecond(centerRateZ),
+  });
+  if (
+    ![
+      axisX, axisY, axisZ, heightRate, fillFractionRate,
+      axialInertiaRate, transverseInertiaRate,
+      centerRateX, centerRateY, centerRateZ,
+      ...Object.values(inertiaRate),
+    ].every(Number.isFinite) ||
+    heightRate === 0 || fillFractionRate === 0 ||
+    axialInertiaRate === 0 || transverseInertiaRate === 0 ||
+    Math.hypot(centerRateX, centerRateY, centerRateZ) === 0
+  ) {
+    return err(invalid(
+      "The requested tank mass-property derivative is outside representable Float64 resolution.",
+    ));
+  }
+
+  return ok(Object.freeze({
+    modelVersion: CYLINDRICAL_PROPELLANT_MASS_PROPERTY_RATE_MODEL_VERSION,
+    tankStateModelVersion: CYLINDRICAL_PROPELLANT_TANK_STATE_MODEL_VERSION,
+    at: freezeInstant(state.at),
+    massRate: si.kilogramsPerSecond(-rate),
+    fillFractionRatePerSecond: fillFractionRate,
+    heightRate: si.metersPerSecond(heightRate),
+    centerOfMassRateBody: centerRate,
+    inertiaTensorRateBody: inertiaRate,
   }));
 }
 
