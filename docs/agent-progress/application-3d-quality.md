@@ -219,3 +219,48 @@ Build a renderer-neutral trajectory projection from the accepted telemetry archi
 ### Next open step
 
 Implement a durable, versioned telemetry/result persistence adapter with safe load/restore, schema validation, integrity failure handling and an explicit migration policy. The existing `DocumentRepository` is only a port and the CLI JSON export is not yet a durable archive repository; prioritize atomic new-file creation and no-overwrite semantics before adding a UI or a concrete renderer.
+
+
+## Durable local mission-result persistence — 2026-11-27
+
+### Repository inventory and selected work
+
+- Re-fetched branch `feat/phase-1-deterministic-kernel` before editing. The actual starting HEAD was `bffc9c3c49201c3a5fae2d1237b30f0913c6084a`; PR #1 was open, unmerged and reported mergeable.
+- Re-read ROADMAP.md, ARCHITECTURE.md, DEVELOPMENT.md, README.md, the application/telemetry/persistence code and mission integration tests. The generic `DocumentRepository` was still only a port; the CLI emitted JSON but had no verified reload path.
+- Selected one bounded P0/P1 persistence increment: immutable, versioned local mission-result creation and validated restoration. No renderer or UI scaffold was added.
+
+### Implementation
+
+- Added `restoreMissionResultPayload(raw)` in `src/persistence/mission-result.ts`. It revalidates the embedded mission schema, restores the telemetry archive from unknown input, and checks simulation/scenario identity, epoch, configured start, final instant, mission interval and the relationship `frameCount = acceptedSteps + 1`.
+- Hardened `restoreTelemetryArchive` to accept unknown decoded input and reject malformed archive/frame headers before restoration.
+- Added the Node-only `scripts/mission-result-store.mjs` adapter. It stores a version-1 `symulator-mission-result` envelope with the original mission document, integration summary and telemetry archive.
+- SHA-256 is calculated over recursively key-sorted canonical JSON. The canonicalizer rejects cycles, non-finite numbers, sparse arrays, accessors, symbol properties and non-plain objects. The digest is an accidental-corruption check, not a signature, authenticity proof or adversarial tamper protection.
+- File creation is create-only: a same-directory mode-0600 temporary file is written and synchronized, then atomically published with a hard link. Existing destinations are never replaced. The containing directory is synchronized before success is reported. The loader bounds files to 256 MiB, enforces UTF-8/JSON, verifies the digest, and invokes the TypeScript domain-restoration boundary.
+- Updated `scripts/run-mission.mjs` to write the versioned envelope and added `scripts/inspect-mission-result.mjs` plus `npm run inspect-result` to exercise the load path.
+- Schema versions other than v1 fail closed. No migration is registered because v1 is currently the only emitted format; future versions require explicit version-specific migration and regression fixtures.
+- Updated README.md, ARCHITECTURE.md, DEVELOPMENT.md and ROADMAP.md. Phase 6 remains open.
+
+### Commits
+
+- Implementation and documentation: `3f650095a5654a242ad45277cfd27cc1fdaa0415` — `feat(persistence): add versioned mission result file store`.
+- Parent was the re-fetched branch HEAD `bffc9c3c49201c3a5fae2d1237b30f0913c6084a`; the branch update was a fast-forward with the expected previous SHA.
+
+### Verification
+
+- Push CI: [run 46057279255](https://github.com/Lukasper42/Symulator/actions/runs/46057279255) — succeeded.
+- Pull-request CI: [run 46057284941](https://github.com/Lukasper42/Symulator/actions/runs/46057284941) — succeeded.
+- Both workflows executed `npm run verify`: strict TypeScript typecheck, production build and full Node.js test suite — **214 passed, 0 failed**.
+- The CI log explicitly confirms the headless save/reload/inspect integration test and mission-result round-trip test passed.
+- Local typecheck/build/tests were not executed because this run had GitHub repository access but no local checkout/package-install environment. No separate formatter script exists. Browser, renderer and performance checks were not run.
+
+### Sources and limitations
+
+- No external scientific reference values or physical-model claims were introduced. The persistence boundary uses the repository's existing mission and telemetry validators and Node.js built-in filesystem/crypto APIs.
+- The SHA-256 digest is not authenticity or access control. The adapter is local, create-only storage; it does not provide updates, database/cloud storage, backups, multi-writer editing, or a generic `DocumentRepository` implementation.
+- Atomic publication requires same-directory hard-link support and directory synchronization. The adapter deliberately fails rather than falling back to an overwrite-prone or partially visible write. A crash after publication may leave a harmless temporary hard link.
+- The 256 MiB bound is explicit. Larger archives need a separately designed streaming/chunked format rather than silently raising the limit.
+- No cross-version migration is available yet. The generic `DocumentRepository` contract also needs explicit expected-revision semantics before a mutable configuration store can safely implement optimistic concurrency.
+
+### Next open step
+
+Define and test explicit create/replace concurrency semantics for persisted mission configurations, then add a configuration save/load path that preserves the original versioned source document. Keep the current mission-result format immutable; do not introduce a v2 schema until an actual migration requirement and compatibility fixtures exist. The interactive mission editor, pause/resume host, concrete renderer and complete user workflow remain open.
