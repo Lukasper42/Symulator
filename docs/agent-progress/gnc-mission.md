@@ -177,3 +177,35 @@ Obtain and approve the trajectory reference schema and the navigation measuremen
 ### Limitations and next open step
 
 Mission phases still schedule registered boundary events; they do not themselves implement engine cutoff, physical staging, separation impulse, payload deployment or recovery. The mission executor also has no durable pause/resume checkpoint. The separate translational GNC entry gate remains blocked on an approved time-tagged trajectory source contract and a selected navigation measurement/estimator contract with uncertainty semantics and independent reference data. Do not infer either from the propagated truth state.
+
+
+## 2026-11-27 — total structural validation at the mission-plan boundary
+
+**Inspected branch HEAD:** `577185784f38ad3a125dcbb3b4a46eef90c7f4dc`  
+**Implementation commit:** `203435eb5a5399bc6bc043229f990207c81d972a`
+
+### Finding
+
+`validatePlan` dereferenced nested run/scenario epoch values and phase, boundary-event and data-source entries without first checking that those values were non-null objects. JavaScript callers could supply a null plan or malformed nested entry and receive a rejected `executeMissionPlan` promise (a `TypeError`) instead of the documented `Result` error. The affected checks run before simulation execution, so this was an input-boundary and error-contract defect rather than a physical-model issue.
+
+### Implemented
+
+- Added structural guards for the mission plan, run request, scenario, epoch objects, phase entries, boundary-event entries and data-source entries.
+- Validates non-empty mission/run/scenario identities, supported UTC/TAI/TT/TDB time standards, matching scenario/end epochs and a positive finite end instant before reading dependent values.
+- Retains phase-duration normalization and uniqueness checks; rejects malformed optional checksums instead of accepting an empty checksum.
+- All added structural checks complete before `runtime.createRun`.
+- Added regression coverage for a null plan, null phase, null boundary event, null data source, missing end instant and missing scenario epoch. The test verifies a stable error result and zero calls to `runtime.createRun`.
+
+### Verification
+
+- Push CI [run 46008683710](https://github.com/Lukasper42/Symulator/actions/runs/46008683710) — succeeded.
+- Pull-request CI [run 46008690922](https://github.com/Lukasper42/Symulator/actions/runs/46008690922) — succeeded.
+- Both workflows ran `npm run verify`: strict TypeScript typecheck, production build and complete Node.js suite — **201 passed, 0 failed, 0 skipped**.
+- Local typecheck/build/tests were not run in this API-only execution environment. No dedicated formatter script is defined.
+- No external scientific source was required; no physical equation, model parameter or GNC control law changed.
+
+### Limitations and next step
+
+- The API remains typed as `MissionExecutionPlan`; the runtime guards defend malformed JavaScript inputs at the public boundary. The deterministic runtime still validates the complete scenario graph, while replay-manifest construction checks canonical JSON compatibility of nested payloads and solver settings.
+- This change does not add mission pause/resume, persistent checkpoints, automatic engine cutoff, physical staging, restart, payload deployment or recovery transitions.
+- Next mission step: define and test a phase-boundary checkpoint/resume contract against the existing runtime lifecycle and replay manifest before implementing physical mission transitions. The translational GNC path remains separately blocked on an approved trajectory-reference contract and navigation measurement/estimator uncertainty model.
