@@ -1,0 +1,60 @@
+# Mission Design & Analysis — Agent Progress
+
+## 2026-11-27 — circular Hohmann transfer reference baseline
+
+### Task selection
+
+The live branch had no pre-flight transfer-design API. Existing orbital mechanics provides point-mass gravity and instantaneous osculating elements, while mission analysis owns phase execution and replay. No traceable launch-site, launch-window, vehicle-performance or ephemeris inputs were available for a higher-fidelity targeting or optimization task.
+
+Selected one bounded, analytically closed task: provide a two-impulse Hohmann reference between two distinct coplanar circular orbit radii. This is a pre-flight trade calculation; it does not duplicate the mission runner, modify flight physics, or implement in-flight GNC.
+
+### Implemented
+
+- Added the public `mission-design` module and package subpath export.
+- Added `computeCircularHohmannTransfer` with explicit primary-body and caller-declared inertial-frame identities, SI radii, positive gravitational parameter, and required gravitational-parameter source ID/version/URI.
+- Returns transfer semi-major axis, circular and transfer speeds, signed tangential departure/arrival impulses (positive prograde, negative retrograde), each impulse magnitude, total delta-v magnitude, transfer half-period, model version and explicit assumptions.
+- Uses the vis-viva expression in the scaled form `sqrt(mu / r) * sqrt(2 - r / a)`; rejects invalid input, unrepresentable semi-major axes, non-finite derived values and impulse differences that Float64 cannot resolve. Results and nested provenance/assumption objects are immutable.
+- Updated public architecture, roadmap and README documentation without claiming Phase 5 or mission feasibility complete.
+
+### Analytical model
+
+For initial and target circular radii `r1` and `r2`, gravitational parameter `mu`, and transfer semi-major axis `a = (r1 + r2) / 2`:
+
+- Circular speed: `vc(r) = sqrt(mu / r)`.
+- Transfer speed at either apsis: `vt(r) = sqrt(mu / r * (2 - r / a))`.
+- Signed burns along local prograde: `dv1 = vt(r1) - vc(r1)`, `dv2 = vc(r2) - vt(r2)`.
+- Total ideal delta-v: `abs(dv1) + abs(dv2)`.
+- Transfer time: `pi * a * sqrt(a / mu)`.
+
+### Verification evidence
+
+- Added six Node regression tests covering an Earth LEO-to-GEO analytic case, inward/outward sign and reversal symmetry, specific-energy equality at both apses, angular-momentum equality, dimensional scaling, deterministic immutable output, invalid inputs/provenance and Float64 overflow rejection.
+- GitHub Actions push run: https://github.com/Lukasper42/Symulator/actions/runs/46047928291 — succeeded.
+- GitHub Actions PR run: https://github.com/Lukasper42/Symulator/actions/runs/46047934709 — succeeded.
+- Both workflows ran the repository's `npm run verify` gate (strict TypeScript typecheck, production build and complete Node suite): **207 passed, 0 failed**.
+- Local typecheck/build/tests were not run in this GitHub-API-only execution environment. No benchmark, browser test, propagated trajectory, ephemeris comparison or physical/vehicle validation was run.
+
+### Commit and files
+
+Implementation commit: `83e3c75b3730b0e319a94cd60b23380192c7f673`
+
+- `src/mission-design/circular-hohmann-transfer.ts`
+- `src/mission-design/index.ts`
+- `src/index.ts`
+- `package.json`
+- `tests/mission-design/circular-hohmann-transfer.test.mjs`
+- `ARCHITECTURE.md`
+- `ROADMAP.md`
+- `README.md`
+
+The change is on `feat/phase-1-deterministic-kernel` and remains part of existing PR #1. The branch was 144 commits ahead of `master` and zero behind at verification; PR #1 remained open and unmerged.
+
+### Sources and provenance
+
+No external reference dataset or vehicle parameter was introduced. The test case uses the repository's existing Earth standard gravitational parameter constant and independently checks the transfer's specific-energy and angular-momentum invariants. The API requires callers to preserve the source identity/version/URI for the supplied gravitational parameter; it validates non-empty metadata but does not fetch or authenticate that source.
+
+### Limitations and next step
+
+This is an ideal Newtonian single-primary, coplanar circular-orbit, two-instantaneous-tangential-impulse calculation. It does not construct or propagate a Cartesian trajectory; calculate orbit phase, launch epoch or launch window; perform plane changes; model finite burns, staging, engine/vehicle performance or propellant budgets; include perturbations; or propagate uncertainty. The caller must ensure that the gravitational parameter belongs to the selected primary and that the declared frame is inertial. No mission/vehicle feasibility, flight accuracy, qualification or readiness is implied.
+
+Next bounded mission-design work should wait for traceable ephemerides, frame/time contracts and explicit mission constraints before adding launch-window/phase-angle analysis, targeting or performance optimization. A vehicle-coupled delta-v/propellant trade also requires independently sourced vehicle and propulsion data.
