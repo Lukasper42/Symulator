@@ -26,7 +26,7 @@ const epoch = value(createEpoch("2026-01-01T00:00:00Z", "UTC"));
 const at = value(createTimeInstant(epoch, 12.5));
 const bodyFrame = identifier("vehicle-body-test");
 
-const zeroVector = Object.freeze({ x: 0, y: 0, z: 0 });
+const zeroVector = Object.freeze([0, 0, 0]);
 const zeroTensorRate = Object.freeze({
   m11: 0, m12: 0, m13: 0,
   m21: 0, m22: 0, m23: 0,
