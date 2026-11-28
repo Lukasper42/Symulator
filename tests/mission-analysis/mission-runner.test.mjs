@@ -249,3 +249,48 @@ test("rejects a final phase whose positive duration is lost by Float64 endpoint 
   assert.match(result.error.message, /final mission phase.*positive finite duration/i);
   assert.equal(createCalled, false);
 });
+
+test("rejects an intermediate positive phase that cannot advance Float64 elapsed time", async () => {
+  const base = runtime();
+  let createRunCalls = 0;
+  const wrapped = {
+    createRun: async (request) => {
+      createRunCalls += 1;
+      return base.createRun(request);
+    },
+    advance: (request) => base.advance(request),
+    getRun: (runId) => base.getRun(runId),
+    scheduleEvent: (request) => base.scheduleEvent(request),
+    cancelRun: (runId) => base.cancelRun(runId),
+  };
+  const invalid = plan({
+    createRun: Object.freeze({ ...createRun(), endAt: at(1e16 + 2) }),
+    phases: [
+      { id: "long", name: "Long coast", kind: "coast", duration: si.seconds(1e16) },
+      { id: "collapsed", name: "Unrepresentable coast", kind: "coast", duration: si.seconds(1) },
+      { id: "final", name: "Final coast", kind: "coast", duration: si.seconds(1) },
+    ],
+  });
+
+  const result = await executeMissionPlan(wrapped, invalid);
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "simulation.invalid-time");
+  assert.match(result.error.message, /representable Float64 elapsed time/i);
+  assert.equal(createRunCalls, 0);
+});
+
+test("accepts large mission intervals when every phase boundary remains representable", async () => {
+  const targetElapsed = 1e16 + 2;
+  const result = await executeMissionPlan(runtime(), plan({
+    createRun: Object.freeze({ ...createRun(), endAt: at(targetElapsed) }),
+    phases: [
+      { id: "long", name: "Long coast", kind: "coast", duration: si.seconds(1e16) },
+      { id: "final", name: "Final coast", kind: "coast", duration: si.seconds(2) },
+    ],
+  }));
+
+  assert.equal(result.ok, true, result.ok ? undefined : result.error.message);
+  assert.equal(result.value.status, "completed");
+  assert.equal(result.value.snapshots[1].state.at.elapsed, 1e16);
+  assert.equal(result.value.run.snapshot.state.at.elapsed, targetElapsed);
+});

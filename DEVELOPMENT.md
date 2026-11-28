@@ -152,7 +152,9 @@ The model is piecewise-constant-flow inventory bookkeeping over the static `cyli
 
 ## Mission phase endpoint normalization
 
-`executeMissionPlan` requires the ordered positive SI phase durations to cover the requested elapsed run interval within its Float64 summation tolerance. To preserve the exact requested final instant, the runner normalizes only the last phase duration to the end instant minus the sum of all preceding phases. That normalized duration must itself remain finite and strictly positive. A schedule whose last positive input duration would round to zero or become negative is rejected with `simulation.invalid-time` before the runtime run is created; it is not silently dropped or converted into a zero-length transition.
+`executeMissionPlan` requires the ordered positive SI phase durations to cover the requested elapsed run interval within its Float64 summation tolerance. To preserve the exact requested final instant, the runner normalizes only the last phase duration to the end instant minus the sum of all preceding phases. That normalized duration must itself remain finite and strictly positive.
+
+The runner then accumulates the normalized durations in execution order using Float64 arithmetic. Every cumulative boundary must be finite and strictly greater than the preceding boundary, and the final accumulated value must equal the requested end instant exactly. A positive phase that is smaller than the representable spacing at the current elapsed time is rejected with `simulation.invalid-time` before the runtime run is created. This prevents a phase event from being scheduled at a repeated timestamp while the runtime advances its sequence without advancing mission time.
 
 
 ## Mission plan structural validation

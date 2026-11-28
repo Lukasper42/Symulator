@@ -100,6 +100,7 @@ function validatePlan(plan: MissionExecutionPlan): DomainError | undefined {
   ];
   const phaseIds = new Set<string>();
   const eventIds = new Set<string>();
+  const normalizedDurations: number[] = [];
   let total = 0;
   let precedingDuration = 0;
   for (let index = 0; index < phases.length; index += 1) {
@@ -127,6 +128,7 @@ function validatePlan(plan: MissionExecutionPlan): DomainError | undefined {
       return failure("Mission phases require unique IDs, names, supported kinds and positive finite SI durations.");
     }
     phaseIds.add(phaseId);
+    normalizedDurations.push(duration);
     total += duration;
     if (index < phases.length - 1) precedingDuration += duration;
     if (!Number.isFinite(total) || !Number.isFinite(precedingDuration)) {
@@ -156,6 +158,25 @@ function validatePlan(plan: MissionExecutionPlan): DomainError | undefined {
   if (!Number.isFinite(normalizedFinalDuration) || normalizedFinalDuration <= 0) {
     return failure(
       "The final mission phase must retain a positive finite duration after endpoint normalization.",
+      "simulation.invalid-time",
+    );
+  }
+
+  normalizedDurations[normalizedDurations.length - 1] = normalizedFinalDuration;
+  let normalizedElapsed = 0;
+  for (const duration of normalizedDurations) {
+    const nextElapsed = normalizedElapsed + duration;
+    if (!Number.isFinite(nextElapsed) || nextElapsed <= normalizedElapsed) {
+      return failure(
+        "Every normalized mission phase must advance the representable Float64 elapsed time.",
+        "simulation.invalid-time",
+      );
+    }
+    normalizedElapsed = nextElapsed;
+  }
+  if (normalizedElapsed !== targetElapsed) {
+    return failure(
+      "Normalized mission phase boundaries must terminate at the exact requested elapsed run instant.",
       "simulation.invalid-time",
     );
   }
