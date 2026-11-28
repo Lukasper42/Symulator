@@ -209,3 +209,42 @@ Mission phases still schedule registered boundary events; they do not themselves
 - The API remains typed as `MissionExecutionPlan`; the runtime guards defend malformed JavaScript inputs at the public boundary. The deterministic runtime still validates the complete scenario graph, while replay-manifest construction checks canonical JSON compatibility of nested payloads and solver settings.
 - This change does not add mission pause/resume, persistent checkpoints, automatic engine cutoff, physical staging, restart, payload deployment or recovery transitions.
 - Next mission step: define and test a phase-boundary checkpoint/resume contract against the existing runtime lifecycle and replay manifest before implementing physical mission transitions. The translational GNC path remains separately blocked on an approved trajectory-reference contract and navigation measurement/estimator uncertainty model.
+
+## 2026-11-28 — reject collapsed intermediate mission phase boundaries
+
+**Inspected branch HEAD:** `e9708b1d02ac597080a41f082a15e3da04677205`  
+**Implementation commit:** `f1c46bfd1aa2ddf3eed6f39b207a23ba2659c3ee`
+
+### Finding and priority
+
+- The existing preflight check required positive finite phase durations, accepted a total-duration mismatch within a Float64 summation tolerance, and required the normalized final duration to remain positive.
+- It did not prove that every intermediate cumulative elapsed-time boundary was representable.
+- At a large accumulated elapsed value, adding a positive phase duration smaller than the local Float64 spacing can produce the same elapsed value. The runtime still accepts the positive duration and increments its advance sequence, while the phase boundary and any event at that boundary remain at the previous timestamp.
+- Reproducer: phase durations `1e16 s`, `1 s`, `1 s`, with requested endpoint `1e16 + 2 s`. The raw sum differs from the endpoint by only 2 s, within the existing scale-dependent tolerance; final normalization remains positive, but the intermediate `1 s` addition does not advance the Float64 elapsed value.
+
+### Implemented
+
+- Retained the normalized duration sequence during plan validation.
+- Replayed the exact cumulative Float64 addition order used by mission execution before creating a runtime run.
+- Rejected any non-finite or non-increasing cumulative boundary with stable code `simulation.invalid-time`.
+- Required the final accumulated boundary to equal the requested elapsed endpoint exactly.
+- Added a negative regression test that verifies the collapsed intermediate phase is rejected before `runtime.createRun`, plus a positive large-interval case whose boundaries remain representable.
+- Documented the boundary contract in `DEVELOPMENT.md`.
+- No physical equations, GNC laws, vehicle parameters or roadmap completion states changed.
+
+### Verification
+
+- Push CI for implementation commit: [run 46151707956](https://github.com/Lukasper42/Symulator/actions/runs/46151707956) — succeeded.
+- Pull-request CI for implementation commit: [run 46151711245](https://github.com/Lukasper42/Symulator/actions/runs/46151711245) — succeeded.
+- Both workflows ran `npm run verify`: strict TypeScript typecheck, production build and complete Node.js suite — **221 passed, 0 failed, 0 skipped**.
+- Actual workflow logs show Node.js 22, `tsc -p tsconfig.json --noEmit`, `tsc -p tsconfig.build.json` and the complete `node --test` suite.
+- Local format/typecheck/build/test commands were not run in this GitHub-API-only execution environment. No dedicated formatter script is defined.
+- No external scientific source was required: this is a Float64 time-boundary representability check, not a physical model or parameter change.
+
+### Limitations and next step
+
+- This validates representable mission phase timestamps; it does not prove that the chosen phase durations or event schedule are physically correct.
+- Mission phases still schedule registered events only. Engine cutoff, stage mass transition, separation impulse, restart, payload deployment and recovery remain separate physical transitions.
+- The next mission increment remains an explicit phase-boundary pause/resume session. Durable process-restart recovery requires a runtime checkpoint import/restore contract; the current deterministic runtime is in-memory only.
+- Translational GNC remains blocked on an approved time-tagged trajectory source and navigation measurement/estimator contract with uncertainty semantics and independent reference data.
+- The current V&V matrix also records an independent COESA source-reconciliation blocker (reference radius, layer pressure precision and kinetic versus molecular-scale temperature semantics); that belongs to Flight Physics ownership and was not changed in this GNC/Mission increment.
