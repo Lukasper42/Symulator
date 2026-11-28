@@ -1,6 +1,6 @@
 # Roadmap
 
-This roadmap is a sequencing guide, not a claim that every listed capability already exists. Phases 1–5 are implemented and CI-verified for their explicitly documented supported scopes. Phase 6 has host-independent orchestration, a headless single-burn execution path, renderer-neutral pose projection and a versioned local mission-result save/reload adapter; concrete UI, renderer, pause/resume and general-purpose/database persistence remain subsequent work.
+This roadmap is a sequencing guide, not a claim that every listed capability already exists. Phases 1–5 are implemented and CI-verified for their explicitly documented supported scopes. Phase 6 has host-independent orchestration, a headless single-burn execution path, renderer-neutral pose projection, versioned local mission-result save/reload and a revisioned local mission-configuration repository; concrete UI, renderer, pause/resume and database/cloud persistence remain subsequent work.
 
 ## Phase 0 — Foundation (complete)
 
@@ -186,11 +186,19 @@ Exit condition: mission inputs, solver/model/data provenance, phase-boundary eve
 - Result creation uses a mode-0600 same-directory temporary file, file synchronization and atomic hard-link publication, so existing destinations are never overwritten. The loader enforces a 256 MiB bound, strict UTF-8/JSON, checksum verification and domain restoration. `npm run inspect-result` exercises the reload path.
 - Unsupported versions fail closed. No migration is registered until a later schema version and its explicit migration tests exist. The adapter is create-only local-file storage, not a mutable repository, database, cloud service or backup system.
 
+### Implemented fourth increment — revisioned mission configuration persistence
+
+- Replaced the ambiguous generic save(StoredDocument) port with explicit find, create-only create(document) and compare-and-swap replace(id, expectedRevision, document) contracts. A replacement never upserts and every successful write returns a new opaque revision.
+- Added a Node-only local mission-configuration repository with SHA-256-derived filenames, schema-v1 envelope validation, canonical-JSON SHA-256 integrity checking, strict UTF-8/JSON reads, a 2 MiB bound, mode-0600 files and symlink-rejecting reads.
+- Creation uses atomic hard-link publication. Replacement uses an exclusive per-document lock, a synchronized same-directory temporary file and atomic rename. Concurrent repository writers cannot silently overwrite one another; stale revisions and existing locks fail closed. Stale locks are not reclaimed automatically.
+- Added npm run mission-config with create/show/export/replace commands and tests for validation, integrity failure, no-overwrite creation, revision conflicts, concurrent replacement and the CLI round trip.
+- The mission document remains schema v1 and is preserved as the original JSON. The repository envelope is independently versioned; unsupported versions fail closed and no migration is implied.
+
 ### Remaining Phase 6 work
 
 - complete mission authoring and interactive execution in a supported host, including pause/resume and inspection of sampled telemetry;
 - select and integrate a 3D renderer based on tested coordinate, precision and performance requirements;
-- provide general-purpose configuration repositories, database/cloud storage and backup/retention;
+- provide database/cloud storage and backup/retention, plus repository implementations beyond the mission-specific local file adapter;
 - add end-to-end tests that exercise the chosen host and real adapters.
 
 Exit condition: the application can be replaced or run headlessly without changing the simulation core; at least one supported host can create/validate a mission, run/pause/resume it, inspect telemetry, and save/reload results without data loss.

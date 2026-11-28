@@ -100,7 +100,8 @@
     "verify": "npm run typecheck && npm test",
     "test": "npm run build && node --test",
     "simulate": "npm run build && node scripts/run-mission.mjs",
-    "inspect-result": "npm run build && node scripts/inspect-mission-result.mjs"
+    "inspect-result": "npm run build && node scripts/inspect-mission-result.mjs",
+    "mission-config": "npm run build && node scripts/mission-config.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.0"

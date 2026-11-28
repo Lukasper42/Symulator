@@ -51,7 +51,7 @@ The diagram expresses allowed dependency direction, not runtime behavior. It doe
 | `trajectory-analysis` | Frame/epoch-checked trajectory summaries and time-aligned run comparison | `foundation`, `mathematics` |
 | `visualization-3d` | Renderer-agnostic scene/frame/data-adapter contracts | `foundation`, `mathematics`, `coordinate-systems`, telemetry/view contracts; never a concrete renderer |
 | `configuration` | Versioned simulation/configuration document contracts and validation reporting types | `foundation` |
-| `persistence` | Repository and document-storage ports | `foundation`, `configuration` |
+| `persistence` | Repository ports and revisioned configuration/result persistence contracts | `foundation`, `configuration` |
 | `application` | Use-case and composition-root contracts; wire external adapters to public domain APIs | all public module APIs as needed |
 | `testing` | Scenario fixtures, reference-dataset, and contract-case types | public APIs only; no production module may depend on it |
 
@@ -201,3 +201,14 @@ Its derivative includes intrinsic component inertia change, component mass chang
 Stable component-ID ordering and compensated Float64 sums make aggregation independent of input order. Static component inertias retain the existing physical-realizability validation; derivative tensors must be finite and symmetric but are not required to be positive semidefinite.
 
 This evaluator computes instantaneous aggregate mass-property derivatives only. It does not include body-frame rotation into inertial derivatives, a moving vehicle reference-origin momentum transport, exhaust linear/angular momentum flux, slosh, or an open-system Euler equation. It is not coupled to the six-DOF solver, whose constant-inertia-per-burn contract remains unchanged.
+
+
+## Mission configuration persistence boundary
+
+The platform-neutral ConfigurationRepository port uses explicit find, create-only create, and compare-and-swap replace(id, expectedRevision, document) operations. A replacement is never an upsert: the stored revision must match exactly, the document ID must remain unchanged, and every successful replacement issues a new opaque revision even when the document content is unchanged. Missing documents, existing IDs, revision conflicts and active writer locks have distinct stable error codes.
+
+The Node host adapter in scripts/mission-configuration-store.mjs stores schema-v1 mission documents in an existing local directory. It derives filenames from SHA-256 of the configuration ID, retains the original JSON document, validates it with validateMissionConfiguration, records a UTC wall-clock save timestamp separately from simulation time, and protects the stored envelope with canonical-JSON SHA-256. The digest detects accidental changes; it is not a signature, authenticity proof or protection against a writer who can rewrite the file and digest.
+
+Creation uses a synchronized mode-0600 temporary file and atomic hard-link publication, so it cannot overwrite an existing ID. Replacement uses a synchronized same-directory temporary file, an exclusive per-document lock and atomic rename. Repository writers coordinate across processes; a stale lock is not reclaimed automatically and must be inspected before manual removal. All writers must use this adapter for its revision checks to be effective. Reads reject symlink targets and validate the complete envelope and mission schema. Unsupported repository schema versions fail closed; no implicit migration is performed.
+
+The local adapter requires a host with O_NOFOLLOW, same-directory hard links, atomic same-directory rename and directory synchronization. It deliberately fails when these primitives are unavailable. The adapter is mission-specific local-file storage, not a database, cloud service, backup system or general-purpose multi-host repository. It remains outside the simulation core.

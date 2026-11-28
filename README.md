@@ -80,3 +80,20 @@ npm run verify runs strict TypeScript checking, compiles the production package,
 The `visualization-3d` module exports `projectTelemetryArchive`. It validates/restores a telemetry archive and creates one immutable visualization frame per recorded telemetry frame, with one entity per vehicle snapshot. Positions remain in metres and in their declared reference frame; attitude must be explicitly present and unit-normalized. Simulation time is copied from the source snapshot, and the original telemetry frame is retained for inspection.
 
 The adapter performs no coordinate transform, axis remapping, interpolation or wall-clock animation. It is suitable as a data boundary for a future renderer, but it does not itself render a scene or provide a camera, UI, GPU integration or continuous/dense trajectory output. The accepted solver endpoints remain adaptive, non-uniform samples.
+
+
+## Local mission configuration storage
+
+A versioned local repository can retain validated mission JSON and support safe compare-and-swap edits without changing the simulation core:
+
+    mkdir -p missions
+    npm run mission-config -- create ./missions ./mission.json
+    npm run mission-config -- show ./missions mission-application-01
+    npm run mission-config -- export ./missions mission-application-01 > ./mission-export.json
+    npm run simulate -- ./mission-export.json ./mission-result.json
+
+After editing the exported document, replace it using the current revision printed by show:
+
+    npm run mission-config -- replace ./missions ./mission-edited.json EXPECTED_REVISION
+
+The repository validates mission schema v1, stores the original document in a separate versioned envelope, verifies a canonical-JSON SHA-256 checksum, and publishes create/replace operations atomically. Stale revisions and active/stale writer locks fail closed instead of silently overwriting another edit. A stale lock requires operator inspection before manual removal. Unknown envelope versions are rejected; no migration is implied. Files are limited to 2 MiB and require a host supporting no-follow file opens, hard links, atomic same-directory rename and directory synchronization. SHA-256 detects accidental changes but does not authenticate a writer. This is local mission-configuration storage, not backup, cloud/database storage or an interactive mission editor.

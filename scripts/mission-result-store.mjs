@@ -1,6 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { link, open, unlink } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
+import { canonicalJson } from "./persistence-json.mjs";
 import {
   MISSION_RESULT_DOCUMENT_FORMAT,
   MISSION_RESULT_DOCUMENT_SCHEMA_VERSION,
@@ -24,67 +25,6 @@ function isRecord(value) {
 function isErrorCode(value, code) {
   return typeof value === "object" && value !== null && "code" in value &&
     value.code === code;
-}
-
-function canonicalJson(value, ancestors = new Set()) {
-  if (value === null) return "null";
-  if (typeof value === "string" || typeof value === "boolean") {
-    return JSON.stringify(value);
-  }
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) {
-      throw new TypeError("Mission-result JSON cannot contain non-finite numbers.");
-    }
-    return JSON.stringify(value);
-  }
-  if (typeof value !== "object") {
-    throw new TypeError("Mission-result data must contain only JSON values.");
-  }
-  if (ancestors.has(value)) {
-    throw new TypeError("Mission-result data must not contain cycles.");
-  }
-  ancestors.add(value);
-
-  let output;
-  if (Array.isArray(value)) {
-    if (Object.getOwnPropertySymbols(value).length !== 0 ||
-        Object.getOwnPropertyNames(value).length !== value.length + 1 ||
-        Object.keys(value).length !== value.length) {
-      throw new TypeError("Mission-result arrays must be dense and have no extra properties.");
-    }
-    const items = [];
-    for (let index = 0; index < value.length; index += 1) {
-      if (!Object.prototype.hasOwnProperty.call(value, index)) {
-        throw new TypeError("Mission-result arrays must not contain sparse entries.");
-      }
-      items.push(canonicalJson(value[index], ancestors));
-    }
-    output = "[" + items.join(",") + "]";
-  } else {
-    const prototype = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) {
-      throw new TypeError("Mission-result objects must use plain object prototypes.");
-    }
-    if (Object.getOwnPropertySymbols(value).length !== 0) {
-      throw new TypeError("Mission-result objects must not contain symbol properties.");
-    }
-    const keys = Object.keys(value).sort();
-    if (Object.getOwnPropertyNames(value).length !== keys.length) {
-      throw new TypeError("Mission-result objects must not contain non-enumerable properties.");
-    }
-    const entries = [];
-    for (const key of keys) {
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      if (descriptor === undefined || !descriptor.enumerable || !("value" in descriptor)) {
-        throw new TypeError("Mission-result objects must not contain getters or setters.");
-      }
-      entries.push(JSON.stringify(key) + ":" + canonicalJson(descriptor.value, ancestors));
-    }
-    output = "{" + entries.join(",") + "}";
-  }
-
-  ancestors.delete(value);
-  return output;
 }
 
 function resolveFilePath(filePath) {

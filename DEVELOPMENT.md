@@ -190,3 +190,30 @@ Use `evaluateAggregateMassPropertyRates` from `vehicle-models` when all componen
 The result contains aggregate mass and mass rate, centre and centre velocity, inertia about the instantaneous aggregate centre and its derivative in the fixed body axes, plus the supplied frame and exact instant. The implementation differentiates the centre-of-mass definition and parallel-axis theorem, including the motion of the aggregate centre. All components must use one fixed body-frame origin/axis convention; this function does not transform between frames or time standards.
 
 The result is not a complete variable-mass rigid-body equation. In particular it does not account for exhaust angular-momentum flux, body rotation in an inertial derivative, moving-origin momentum transport, or propellant slosh. Do not wire these rates into the current six-DOF solver until the open-system angular-momentum balance is derived and independently validated.
+
+
+## Local mission configuration repository
+
+The Node host adapter implements the public ConfigurationRepository semantics without adding filesystem dependencies to the simulation core. The repository directory must already exist and must be a real directory (not a symlink).
+
+Create a validated mission document:
+
+    mkdir -p missions
+    npm run mission-config -- create ./missions ./mission.json
+
+Inspect the stored document and its revision:
+
+    npm run mission-config -- show ./missions mission-application-01
+
+Export the original mission JSON for the existing headless runner:
+
+    npm run mission-config -- export ./missions mission-application-01 > ./mission-export.json
+    npm run simulate -- ./mission-export.json ./mission-result.json
+
+After editing a mission document without changing its ID, replace it using the revision returned by show:
+
+    npm run mission-config -- replace ./missions ./mission-edited.json EXPECTED_REVISION
+
+A stale revision returns persistence.revision-conflict; an active or stale lock returns persistence.locked. Reload and reconcile instead of retrying with an old revision. The adapter never auto-removes a lock left by a crashed process. Inspect that no writer is active before manually removing a stale .lock file. A successful replacement changes the revision even if the document bytes are unchanged.
+
+Mission-configuration files use a separate schema-v1 envelope around the unchanged mission schema-v1 document. The original document is retained, and the repository validates the envelope, checksum, revision, save timestamp and mission configuration on every read. Unknown envelope versions and integrity failures are rejected. There is no cross-version migration yet. Files are limited to 2 MiB and use mode 0600. The adapter requires POSIX-style no-follow reads, hard-link create publication, atomic same-directory rename and directory synchronization; unsupported hosts fail closed. SHA-256 is an accidental-corruption check, not an authenticity control. The repository is local and single-directory; it does not provide backups, cloud/database storage or coordination with writers that bypass this adapter.
