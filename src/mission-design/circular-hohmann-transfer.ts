@@ -95,8 +95,8 @@ export function computeCircularHohmannTransfer(
     return err(invalid("A Hohmann transfer request must be a non-null object."));
   }
 
-  const primaryBody = candidate["primaryBody"];
-  const inertialFrame = candidate["inertialFrame"];
+  const primaryBody = request.primaryBody;
+  const inertialFrame = request.inertialFrame;
   const gravitationalParameter = candidate["gravitationalParameter"];
   const sourceCandidate = candidate["gravitationalParameterSource"];
   const initialRadius = candidate["initialCircularOrbitRadius"];
@@ -231,8 +231,8 @@ export function computeCircularHohmannTransfer(
 
   return ok(Object.freeze({
     modelVersion: CIRCULAR_HOHMANN_TRANSFER_MODEL_VERSION,
-    primaryBody: request.primaryBody,
-    inertialFrame: request.inertialFrame,
+    primaryBody,
+    inertialFrame,
     gravitationalParameter: si.cubicMetersPerSecondSquared(gravitationalParameter),
     gravitationalParameterSource: source,
     initialCircularOrbitRadius: si.meters(initialRadius),

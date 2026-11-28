@@ -130,6 +130,39 @@ test("identical inputs are deterministic and the returned plan is immutable", ()
   assert.ok(Object.isFrozen(first.assumptions));
 });
 
+test("validated primary-body and inertial-frame identities are read exactly once", () => {
+  const candidate = request();
+  const expectedPrimaryBody = identifier("earth");
+  const expectedInertialFrame = identifier("earth-centred-inertial-test-frame");
+  let primaryBodyReads = 0;
+  let inertialFrameReads = 0;
+
+  Object.defineProperty(candidate, "primaryBody", {
+    configurable: true,
+    enumerable: true,
+    get() {
+      primaryBodyReads += 1;
+      if (primaryBodyReads > 1) throw new Error("primaryBody was read more than once");
+      return expectedPrimaryBody;
+    },
+  });
+  Object.defineProperty(candidate, "inertialFrame", {
+    configurable: true,
+    enumerable: true,
+    get() {
+      inertialFrameReads += 1;
+      if (inertialFrameReads > 1) throw new Error("inertialFrame was read more than once");
+      return expectedInertialFrame;
+    },
+  });
+
+  const plan = value(computeCircularHohmannTransfer(candidate));
+  assert.equal(plan.primaryBody, expectedPrimaryBody);
+  assert.equal(plan.inertialFrame, expectedInertialFrame);
+  assert.equal(primaryBodyReads, 1);
+  assert.equal(inertialFrameReads, 1);
+});
+
 test("invalid identities, provenance, radii, and gravitational parameters are rejected", () => {
   const cases = [
     request(7_000_000, 7_000_000),
