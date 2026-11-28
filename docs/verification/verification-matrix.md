@@ -49,20 +49,20 @@ The primary report is COESA, *U.S. Standard Atmosphere, 1976*, NOAA-S/T-76-1562 
 
 For the implementation's lower-atmosphere scope:
 
-- **Table 2 — Adopted constants:** (r_0 = 6.356766 \times 10^3\,\mathrm{km} = 6{,}356{,}766\,\mathrm{m}); (g_0 = g'_0 = 9.80665\,\mathrm{m/s^2}) (with the distinct geopotential-meter dimensions stated in the report); (R^* = 8.31432 \times 10^3\,\mathrm{N\,m/(kmol\,K)}); (M_0 = 28.9644\,\mathrm{kg/kmol}); (P_0 = 1.013250 \times 10^5\,\mathrm{Pa}); (T_0 = 288.15\,\mathrm{K}).
-- **Table 4 — reference levels and gradients:** (H_b = 0, 11, 20, 32, 47, 51, 71, 84.852\,\mathrm{km'}), with (L_{M,b} = -6.5, 0, +1.0, +2.8, 0, -2.8, -2.0\,\mathrm{K/km'}) for the seven layers.
-- **§1.2.3, eqs. (15), (17)–(19):** defines geopotential altitude, the inverse-square gravity approximation and the geometric/geopotential conversion. With (Gamma=1\,\mathrm{m'/m}), (Z=r_0 H/(r_0-H)).
-- **§1.2.5, eq. (23):** defines the linearly segmented molecular-scale temperature (T_M(H)).
-- **§1.3.1, eqs. (33a)–(33b):** defines pressure from (T_M) and geopotential altitude for non-zero and zero layer lapse rate.
-- **Table I, “Geopotential Altitude, Metric Units”:** tabulates (H) and (Z) in metres, (T) and (T_M) in kelvin, and (P) in millibar. The pressure conversion used below is (1\,\mathrm{mb}=100\,\mathrm{Pa}). The tabulated geometric altitudes are rounded to whole metres.
+- **Table 2 — Adopted constants:** `r0 = 6.356766 × 10^3 km = 6,356,766 m`; `g0 = 9.80665 m/s²`; `g0' = 9.80665 m²/(s²·m′)`; `R* = 8.31432 × 10^3 N·m/(kmol·K)`; `M0 = 28.9644 kg/kmol`; `P0 = 1.013250 × 10^5 Pa`; `T0 = 288.15 K`.
+- **Table 4 — reference levels and gradients:** `Hb = 0, 11, 20, 32, 47, 51, 71, 84.852 km′`, with `LM,b = −6.5, 0, +1.0, +2.8, 0, −2.8, −2.0 K/km′` for the seven layers.
+- **§1.2.3, equations (15), (17)–(19):** defines geopotential altitude, the inverse-square gravity approximation and the geometric/geopotential conversion. With `Γ = 1 m′/m`, equation (19) gives `Z = r0 H / (r0 − H)`.
+- **§1.2.5, equation (23):** defines the linearly segmented molecular-scale temperature `TM(H)`.
+- **§1.3.1, equations (33a)–(33b):** defines pressure from `TM` and geopotential altitude for non-zero and zero layer lapse rate.
+- **Table I, “Geopotential Altitude, Metric Units”:** tabulates `H` and `Z` in metres, `T` and `TM` in kelvin, and `P` in millibar. The pressure conversion used below is `1 mb = 100 Pa`. The tabulated geometric altitudes are rounded to whole metres.
 
 ### Findings against the live implementation
 
-1. **Geopotential reference radius mismatch.** Table 2 and §1.2.3 eq. (17) specify (r_0=6{,}356{,}766\,\mathrm{m}). The implementation exports (6{,}356{,}660\,\mathrm{m}), 106 m lower. At (H=84{,}852\,\mathrm{m'}), eq. (19) gives (Z=85{,}999.952906\,\mathrm{m}) with the primary value, versus (85{,}999.972308\,\mathrm{m}) with the implementation value (difference (0.019402\,\mathrm{m})). The current test helper reads the production radius, so its round-trip assertion cannot detect this. The whole-metre Table I altitude column cannot resolve a 1.94 cm difference; Table 2 and eqs. (17)–(19) are the governing evidence.
+1. **Geopotential reference radius mismatch.** Table 2 and §1.2.3 equation (17) specify `r0 = 6,356,766 m`. The implementation exports `6,356,660 m`, 106 m lower. At `H = 84,852 m′`, equation (19) gives `Z = 85,999.952906 m` with the primary value, versus `85,999.972308 m` with the implementation value (difference `0.019402 m`). The current test helper reads the production radius, so its round-trip assertion cannot detect this. The whole-metre Table I altitude column cannot resolve a 1.94 cm difference; Table 2 and equations (17)–(19) are the governing evidence.
 
 2. **Layer-base pressure assertions are self-referential and the stated precision is incorrect.** The boundary array in the test repeats the six `LAYERS.basePressure` values from production. The test comment says COESA pressures are published to 0.01 Pa, but Table I publishes pressure in millibar with precision that varies by row. The following primary Table I boundary rows are transcribed in millibar and converted by ×100 to pascals:
 
-   | (H) (m′) | (Z) (m, table) | (T) (K) | (P) (mb, table) | (P) (Pa, ×100) | Production base (P_b) (Pa) |
+   | H (m′) | Z (m, table) | T (K) | P (mb, table) | P (Pa, ×100) | Production base Pb (Pa) |
    |---:|---:|---:|---:|---:|---:|
    | 11,000 | 11,019 | 216.650 | 226.32 | 22,632.0 | 22,632.06 |
    | 20,000 | 20,063 | 216.650 | 54.748 | 5,474.8 | 5,474.89 |
@@ -73,13 +73,13 @@ For the implementation's lower-atmosphere scope:
 
    The 71 km production base is 3.96 Pa versus the table's 3.9564 Pa (difference 0.0036 Pa); the current 0.01 Pa assertion accepts it. The table's printed precision at 11 km is 0.01 mb (1 Pa), at 20 km 0.001 mb (0.1 Pa), at 32/47 km 0.0001 mb (0.01 Pa), at 51 km 0.00001 mb (0.001 Pa), and at 71 km 0.000001 mb (0.0001 Pa). These are tabular display increments, not automatically uncertainty bounds. The current fixture neither cites these row values nor applies row-specific rounding limits.
 
-3. **Kinetic temperature versus molecular-scale temperature at the top of the range.** The seven lapse rates in Table 4 define (T_M), not kinetic (T). The report §1.2.6 and Table 8 state that at (Z=86\,\mathrm{km}), (T=186.8673\,\mathrm{K}), which is 0.0787 K below (T_M); (M/M_0=0.9995788) there. The current implementation extends the final Table 4 line to (H=84{,}852\,\mathrm{m'}) and returns (214.65-0.002(84{,}852-71{,}000)=186.946\,\mathrm{K}) as the sole `temperature` field. The source distinguishes (T) and (T_M), but the API does not expose which semantic is returned. Density and sound-speed algebra may use the paired (M_0,T_M) combination; that does not make the returned kinetic-temperature field equivalent to the report's (T) in the 80–86 km transition band.
+3. **Kinetic temperature versus molecular-scale temperature at the top of the range.** The seven lapse rates in Table 4 define `TM`, not kinetic `T`. The report §1.2.6 and Table 8 state that at `Z = 86 km`, `T = 186.8673 K`, which is 0.0787 K below `TM`; `M/M0 = 0.9995788` there. The current implementation extends the final Table 4 line to `H = 84,852 m′` and returns `214.65 − 0.002 × (84,852 − 71,000) = 186.946 K` as the sole `temperature` field. The source distinguishes `T` and `TM`, but the API does not expose which semantic is returned. Density and sound-speed algebra may use the paired `M0, TM` combination; that does not make the returned kinetic-temperature field equivalent to the report's `T` in the 80–86 km transition band.
 
 ### V&V disposition
 
 This audit is an **evidence-backed blocker**, not a production correction. The V&V work area does not own the atmosphere algorithm or its public API, and changing the radius, pressure bases or temperature semantics here would cross into Flight Physics ownership. No production source or feature test was changed in this run.
 
-Before adding a green independent reference test, the Flight Physics owner must reconcile the intended fidelity and API semantics against the primary constants/equations. If the values are intentionally approximated, that approximation and validity scope must be explicit. If the implementation intends to claim the primary COESA 1976 model, the constants and (T/T_M) handling require owner-reviewed correction first. V&V can then add a source-derived regression fixture with explicit units, conversions and row-specific tolerances.
+Before adding a green independent reference test, the Flight Physics owner must reconcile the intended fidelity and API semantics against the primary constants/equations. If the values are intentionally approximated, that approximation and validity scope must be explicit. If the implementation intends to claim the primary COESA 1976 model, the constants and `T/TM` handling require owner-reviewed correction first. V&V can then add a source-derived regression fixture with explicit units, conversions and row-specific tolerances.
 
 ## 3. Source register and traceability notes
 
@@ -116,6 +116,15 @@ At baseline head `667951dd127863de6163cd21d8b30b9fa122f67a`:
 - Actual log summary in each run: **200 passed, 0 failed, 0 skipped**.
 - The workflow does not run a coverage reporter or publish coverage thresholds. No coverage percentage is claimed.
 - Local commands were not run in this API-only repository session. No browser, benchmark, flight-data comparison, uncertainty campaign or operational qualification was run.
+
+### 2026-11-28 COESA audit commit
+
+For documentation commit `c562c80378864330e244c2f80668f04b58db4a89`:
+
+- Push CI: <https://github.com/Lukasper42/Symulator/actions/runs/46136063745> — success.
+- PR CI: <https://github.com/Lukasper42/Symulator/actions/runs/46136067821> — success.
+- Both actual job logs show `npm run verify`, strict TypeScript typecheck, production build and **219 passed, 0 failed, 0 skipped**.
+- This commit changed documentation only; local commands were not run.
 
 ## 6. Interpretation
 
