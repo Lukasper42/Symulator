@@ -58,3 +58,45 @@ No external reference dataset or vehicle parameter was introduced. The test case
 This is an ideal Newtonian single-primary, coplanar circular-orbit, two-instantaneous-tangential-impulse calculation. It does not construct or propagate a Cartesian trajectory; calculate orbit phase, launch epoch or launch window; perform plane changes; model finite burns, staging, engine/vehicle performance or propellant budgets; include perturbations; or propagate uncertainty. The caller must ensure that the gravitational parameter belongs to the selected primary and that the declared frame is inertial. No mission/vehicle feasibility, flight accuracy, qualification or readiness is implied.
 
 Next bounded mission-design work should wait for traceable ephemerides, frame/time contracts and explicit mission constraints before adding launch-window/phase-angle analysis, targeting or performance optimization. A vehicle-coupled delta-v/propellant trade also requires independently sourced vehicle and propulsion data.
+
+
+## 2026-11-28 — capture validated Hohmann identity inputs once
+
+### Repository inventory and task selection
+
+- Re-inspected `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, `package.json`, the mission-design implementation and tests, PR #1, the development-branch head, recent commits and the actual CI job logs.
+- Pre-change development-branch HEAD: `cfe0d0faced7dc43eac0577df9fbd007931385ae`; `master`: `12893ca8eef75056cf63b2ccb81a82dfe534f231`.
+- PR #1 remained open, unmerged and targeted `master`; its head matched the development branch. The branch was 154 commits ahead and zero behind at task selection.
+- Selected one bounded mission-design correctness defect in the existing Hohmann input boundary; no launch-window, trajectory-targeting or vehicle-performance feature was started because the repository still lacks traceable ephemerides, mission constraints and vehicle propulsion data.
+
+### Finding and implementation
+
+- `computeCircularHohmannTransfer` read `primaryBody` and `inertialFrame` from the runtime-validated candidate, then read those same properties again from the typed request when constructing the result.
+- An object with accessor properties could therefore return a different identity or throw on the second read after validation, allowing a result to diverge from the validated inputs or escape the documented `Result` path.
+- Captured both typed identity values once after the non-null object guard, validated those captured values, and reused the same values in the immutable output.
+- Added a regression test with accessors that throw if either identity is read more than once. The test verifies one read per property and preservation of the validated identities.
+- No orbital equations, model parameters, frames, flight physics, GNC, roadmap completion state or public API shape changed.
+
+### Commit and files
+
+Implementation commit: `efd5474aa51b80c46eef03ff769a139c7c858c23`.
+
+- `src/mission-design/circular-hohmann-transfer.ts`
+- `tests/mission-design/circular-hohmann-transfer.test.mjs`
+
+This change is on `feat/phase-1-deterministic-kernel` and remains within existing PR #1. `master` was not modified.
+
+### Verification
+
+- Push CI [run 46174898550](https://github.com/Lukasper42/Symulator/actions/runs/46174898550) — succeeded.
+- PR CI [run 46174903291](https://github.com/Lukasper42/Symulator/actions/runs/46174903291) — succeeded.
+- Both actual job logs show `npm run verify`: strict TypeScript typecheck, production build and complete Node.js suite — **222 passed, 0 failed**.
+- Local format/typecheck/build/test commands were not run in this GitHub-API-only session. The repository defines no dedicated formatter script.
+- No benchmark, browser test, propagated trajectory, ephemeris comparison, vehicle-performance analysis or physical validation was run.
+
+### Sources, limitations and next step
+
+- No external scientific source or new physical reference value was needed; this is a runtime input-capture defect, not an orbital-mechanics change.
+- The Hohmann calculator remains an ideal single-primary, coplanar circular-orbit, two-instantaneous-impulse reference. It does not authenticate gravitational-parameter provenance or the caller's inertial-frame declaration and does not establish vehicle feasibility.
+- Launch-window/phase-angle analysis and vehicle-coupled propellant trades remain blocked on traceable ephemerides, explicit frame/time/mission constraints and independently sourced vehicle/propulsion data.
+- Next mission-design work should address those prerequisites before introducing higher-fidelity targeting or optimization.
