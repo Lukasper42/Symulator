@@ -7,6 +7,8 @@ export type {
 } from "./contracts.js";
 export {
   computeAggregateMassProperties,
+  evaluateAggregateMassPropertyRates,
+  AGGREGATE_MASS_PROPERTY_RATE_MODEL_VERSION,
 } from "./mass-properties.js";
 export {
   computeCylindricalPropellantMassComponent,
@@ -17,6 +19,8 @@ export type {
   CylindricalPropellantTankDefinition,
 } from "./cylindrical-propellant-tank.js";
 export type {
+  AggregateMassPropertyRates,
+  MassPropertyRateComponent,
   RigidMassComponent,
 } from "./mass-properties.js";
 export {

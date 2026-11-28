@@ -18,6 +18,8 @@ import type {
   TimeInstant,
 } from "../foundation/index.js";
 import type { Vector3 } from "../mathematics/index.js";
+import type { InertiaTensorRate } from "./contracts.js";
+export type { InertiaTensorRate } from "./contracts.js";
 import {
   computeCylindricalPropellantMassComponent,
   CYLINDRICAL_PROPELLANT_TANK_MODEL_VERSION,
@@ -58,19 +60,6 @@ export interface CylindricalPropellantTankStateAdvanceResult {
   readonly consumedMass: Kilograms;
   readonly depletionAt: TimeInstant | null;
   readonly unconsumedDuration: Seconds;
-}
-
-/** Symmetric body-frame inertia-tensor derivative; every entry is kg·m²/s. */
-export interface InertiaTensorRate {
-  readonly m11: number;
-  readonly m12: number;
-  readonly m13: number;
-  readonly m21: number;
-  readonly m22: number;
-  readonly m23: number;
-  readonly m31: number;
-  readonly m32: number;
-  readonly m33: number;
 }
 
 /** Instantaneous component mass-property rates at one validated tank state. */

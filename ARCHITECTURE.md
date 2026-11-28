@@ -184,3 +184,20 @@ The persistence module exports `restoreMissionResultPayload(raw)`, a platform-ne
 The Node host adapter lives in `scripts/mission-result-store.mjs`; Node filesystem and crypto dependencies remain outside the TypeScript simulation/application core. The envelope format is `symulator-mission-result`, schema version `1`, with a SHA-256 digest over canonical JSON payload bytes. Canonicalization rejects cycles, non-finite numbers, sparse arrays, accessors, symbols and non-plain objects. The digest detects accidental modification only; it is not authentication or a signature.
 
 Creation is no-overwrite: a mode-0600 temporary file is written and synchronized in the destination directory, then atomically published with a hard link. The containing directory is synchronized before success is reported. The loader bounds files to 256 MiB, checks UTF-8/JSON, verifies the digest in constant time, then invokes the TypeScript domain restoration boundary. The adapter requires a filesystem supporting same-directory hard links and directory synchronization; it deliberately has no unsafe fallback. Unsupported schema versions are rejected. No migration is registered until a version-specific migration and regression tests exist.
+
+
+## Aggregate time-varying mass-property rates
+
+The public `vehicle-models` API exposes `evaluateAggregateMassPropertyRates(components, bodyFrame, at)` (model version `aggregate-mass-property-rates-v1`). Each input combines a positive-mass rigid component with its signed mass rate (kg/s), centre velocity (m/s), and symmetric intrinsic inertia-tensor derivative (kg·m²/s). Positions and velocities are relative to one fixed vehicle body-frame origin; all component values and rates must be simultaneous at the supplied `TimeInstant`, use the supplied `ReferenceFrameId`, and be expressed in the same fixed body axes. The output retains the exact epoch/time-standard label and body-frame ID.
+
+For (M=\sum_i m_i), (R=\sum_i m_i r_i/M), and (d_i=r_i-R), the aggregate centre derivative is
+`RDot = [sum(mDot_i r_i + m_i rDot_i) - MDot R] / M`.
+The inertia about the instantaneous aggregate centre is
+`I = sum(J_i + m_i (|d_i|² 1 - d_i d_iᵀ))`.
+Its derivative includes intrinsic component inertia change, component mass change, and the derivative of each parallel-axis offset:
+`IDot = sum(JDot_i + mDot_i P(d_i) + m_i PDot(d_i))`, with
+`PDot(d) = 2(d·dDot)1 - dDot dᵀ - d dDotᵀ` and
+`dDot_i = rDot_i - RDot`.
+Stable component-ID ordering and compensated Float64 sums make aggregation independent of input order. Static component inertias retain the existing physical-realizability validation; derivative tensors must be finite and symmetric but are not required to be positive semidefinite.
+
+This evaluator computes instantaneous aggregate mass-property derivatives only. It does not include body-frame rotation into inertial derivatives, a moving vehicle reference-origin momentum transport, exhaust linear/angular momentum flux, slosh, or an open-system Euler equation. It is not coupled to the six-DOF solver, whose constant-inertia-per-burn contract remains unchanged.

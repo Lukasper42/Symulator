@@ -23,6 +23,23 @@ export interface VehicleGeometry {
   readonly referenceArea: SquareMeters;
 }
 
+/**
+ * Symmetric time derivative of an inertia tensor expressed in fixed body axes.
+ * Every entry is in kg·m²/s; unlike an inertia tensor, its derivative need not
+ * be positive semidefinite.
+ */
+export interface InertiaTensorRate {
+  readonly m11: number;
+  readonly m12: number;
+  readonly m13: number;
+  readonly m21: number;
+  readonly m22: number;
+  readonly m23: number;
+  readonly m31: number;
+  readonly m32: number;
+  readonly m33: number;
+}
+
 export interface MassProperties {
   readonly mass: Kilograms;
   readonly centerOfMass: Vector3<Meters>;
