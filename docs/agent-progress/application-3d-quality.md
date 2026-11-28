@@ -264,3 +264,52 @@ Implement a durable, versioned telemetry/result persistence adapter with safe lo
 ### Next open step
 
 Define and test explicit create/replace concurrency semantics for persisted mission configurations, then add a configuration save/load path that preserves the original versioned source document. Keep the current mission-result format immutable; do not introduce a v2 schema until an actual migration requirement and compatibility fixtures exist. The interactive mission editor, pause/resume host, concrete renderer and complete user workflow remain open.
+
+
+## 2026-11-28 — Revisioned mission-configuration repository
+
+### Repository inventory and selected work
+
+- Re-fetched branch feat/phase-1-deterministic-kernel at starting HEAD 8373cc7bc724cbd2992640108f94536b82c8ad04. PR #1 was open, unmerged, targeted master at 12893ca8eef75056cf63b2ccb81a82dfe534f231, and GitHub reported it mergeable.
+- Re-read ROADMAP.md, ARCHITECTURE.md, DEVELOPMENT.md, README.md, package.json, the persistence/configuration contracts, mission validator, mission-result adapter, mission execution tests and the latest commit/CI state.
+- The repository already had a schema-v1 mission validator, a headless single-burn runner, renderer-neutral telemetry projection and versioned mission-result save/reload. It had no concrete UI or 3D renderer. The generic DocumentRepository still exposed an ambiguous save(StoredDocument) operation and did not define expected-revision semantics.
+- The branch listing contained only master and feat/phase-1-deterministic-kernel; no second branch or pull request was found implementing the same configuration repository. GitHub APIs expose committed refs, not a local working tree; uncommitted changes in an external checkout cannot be inspected.
+- Selected one bounded persistence/integrity step: make mission configuration creation, retrieval and replacement explicit and durable, without adding UI/renderer dependencies or changing simulation physics.
+
+### Implemented
+
+- Changed DocumentRepository to use a generic document-ID type and explicit find, create-only create(document), and compare-and-swap replace(id, expectedRevision, document) operations. Replacement is never an upsert; a successful replacement returns a new opaque revision even when the document is unchanged.
+- Added stable persistence error codes for existing documents, missing documents, revision conflicts and active/stale writer locks.
+- Added a Node-only mission-configuration file repository. Configuration IDs are mapped to SHA-256-derived filenames; the original schema-v1 mission JSON is retained inside an independently versioned schema-v1 envelope.
+- The envelope carries an opaque UUID revision, a UTC wall-clock savedAt timestamp kept separate from simulation time, and canonical-JSON SHA-256 integrity metadata. Reads enforce exact envelope fields, strict UTF-8/JSON, the 2 MiB bound, revision/timestamp shape, mission schema validation and ID consistency.
+- Creation writes and synchronizes a mode-0600 temporary file before atomic hard-link publication. Replacement uses an exclusive per-document lock, a synchronized same-directory temporary file, atomic rename and directory synchronization. Competing adapter writers cannot silently overwrite one another; stale revisions and existing locks fail closed.
+- Lock files include process ID and UTC acquisition timestamp. Stale locks are deliberately not reclaimed automatically; an operator must verify that no writer is active before removing one.
+- Reads reject symlink targets using O_NOFOLLOW; repository initialization rejects a symlink directory. The adapter fails closed when the host does not expose the required filesystem primitives.
+- Added npm run mission-config with create, show, export and replace commands. Export returns the original mission JSON so it can be passed to the existing headless simulation runner.
+- Extracted the strict canonical-JSON serializer into scripts/persistence-json.mjs and reused it from mission-result-store.mjs, keeping both durable formats on the same serialization rules.
+- Added 14 repository/CLI tests covering immutable round trips, missing IDs, concurrent create, no-overwrite behavior, schema rejection, size bounds, revision changes, stale revisions, no-upsert behavior, concurrent replacement, lock contention, checksum tampering, unknown envelope versions, symlink rejection and the CLI create/show/export/replace flow.
+- Updated ARCHITECTURE.md, DEVELOPMENT.md, README.md, ROADMAP.md and package scripts. Phase 6 remains open.
+
+### Commit and files
+
+- Implementation commit: 831d9c1376775e260f74bc3c7cb9d755d41fec75.
+- Parent: 8373cc7bc724cbd2992640108f94536b82c8ad04.
+- The commit is on feat/phase-1-deterministic-kernel and within existing PR #1. master was not modified.
+
+### Verification
+
+- Push CI: https://github.com/Lukasper42/Symulator/actions/runs/46181487760 — succeeded.
+- Pull-request CI: https://github.com/Lukasper42/Symulator/actions/runs/46181492539 — succeeded.
+- Both workflows ran npm run verify: strict TypeScript typecheck, production build and complete Node test suite — 236 passed, 0 failed.
+- The actual logs show the 14 new persistence tests at test IDs 141–154; both runs completed the Typecheck, build, and kernel tests job successfully.
+- Local format/typecheck/build/test commands were not run in this GitHub-API-only execution environment. The repository has no dedicated formatter script.
+- Browser, concrete renderer, pause/resume, performance benchmark and independent physical-reference tests were not run.
+
+### Sources, limitations and next step
+
+- No external scientific source or physical reference value was needed; this is a persistence/concurrency change using the existing mission schema validator and Node.js built-in crypto/filesystem APIs.
+- The SHA-256 checksum detects accidental changes but does not authenticate a writer or prevent an attacker with write access from changing both payload and digest.
+- Revision safety applies to writers using this repository adapter. External tools that edit the files directly bypass the lock and compare-and-swap contract.
+- The adapter requires O_NOFOLLOW, same-directory hard links, atomic same-directory rename and directory synchronization. Unsupported hosts fail closed. A process crash can leave a stale lock; automatic stale-lock reclamation is intentionally absent.
+- The repository is mission-specific local-file storage, not a database, cloud service, backup/retention system or interactive mission editor. Unknown repository schema versions fail closed; no migration is implemented because only v1 exists.
+- The next application step should design pause/resume around the existing versioned Dormand–Prince restart checkpoints and mission-level provenance. The incremental boundary must preserve accepted-state telemetry and ensure that cancellation/restart does not duplicate or omit a committed state. A concrete UI or renderer should follow only after that lifecycle contract is tested.
