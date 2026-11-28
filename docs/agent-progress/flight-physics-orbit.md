@@ -172,3 +172,50 @@
 ### Next open step
 - Derive the aggregate vehicle mass-property rates from the dry structure plus moving propellant component, including total-centre transport and the derivative of inertia about the instantaneous vehicle centre of mass.
 - Separately derive and validate the open-system angular-momentum balance, including the selected nozzle/exhaust control-surface convention and angular-momentum flux. Validate torque-free and controlled cases against independent momentum/angular-momentum balances before any six-DOF integration change.
+
+
+## 2026-11-28 — aggregate vehicle mass-property rates
+
+### Repository inventory and selected work
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, the vehicle mass-property aggregator, cylindrical tank geometry/state/rate model, mathematical tensor/vector contracts, and their tests.
+- Inventory head: `34c1d6f75e20ce03c2ffd730e02637e817b44302`; `master`: `12893ca8eef75056cf63b2ccb81a82dfe534f231`. PR #1 was open, unmerged and targeted `master`; the branch was 147 commits ahead and zero behind.
+- The intervening branch work included mission-plan validation, the analytical circular Hohmann reference calculator, and local mission-result persistence. No concurrent aggregate mass-property-rate implementation was present.
+- The preceding cylindrical-tank API supplied only propellant-component `massRate`, `centerOfMassRateBody` and intrinsic `inertiaTensorRateBody`. The static aggregator supplied aggregate mass, centre and inertia, but no derivatives. The six-DOF solver still uses constant inertia during each burn.
+- Selected one vertical step: derive aggregate centre velocity and inertia-tensor derivative from rigid-component states/rates, without changing flight propagation.
+
+### Implemented
+- Added public `evaluateAggregateMassPropertyRates(components, bodyFrame, at)`, model version `aggregate-mass-property-rates-v1`, plus `MassPropertyRateComponent` and `AggregateMassPropertyRates`.
+- Each component supplies a signed mass rate (kg/s), centre velocity (m/s), and symmetric intrinsic inertia derivative (kg·m²/s), in addition to the existing positive mass, body-frame centre and intrinsic inertia.
+- The API requires a non-empty `ReferenceFrameId` and valid explicit `TimeInstant`. The caller must ensure every component state/rate is simultaneous at that instant and expressed in the same fixed body axes and origin.
+- Differentiated the mass-weighted centre definition:
+  `RDot = [sum(mDot_i r_i + m_i rDot_i) - MDot R] / M`.
+- Differentiated the parallel-axis aggregation about the instantaneous aggregate centre:
+  `IDot = sum(JDot_i + mDot_i P(d_i) + m_i PDot(d_i))`,
+  where `P(d) = |d|² 1 - d dᵀ`, `PDot(d) = 2(d·dDot)1 - dDot dᵀ - d dDotᵀ`, and `dDot_i = rDot_i - RDot`.
+- Preserved deterministic component-ID ordering and compensated Float64 summation. Existing static inertia physical-realizability checks remain in force; derivative tensors are required to be finite and symmetric, not positive semidefinite.
+- Moved the generic `InertiaTensorRate` type into the vehicle contracts and retained its existing tank-state export path.
+- Added five tests covering a closed-form two-component mass-loss/moving-centre case, exact zero rates, signed mass loading, input-order and common-translation invariance, malformed inputs, the first-moment derivative invariant, and finite-difference comparison against recomputed aggregate properties.
+- Updated `ARCHITECTURE.md`, `DEVELOPMENT.md` and the cross-phase vehicle mass-property statement in `ROADMAP.md`. `README.md` was left unchanged because variable-mass six-DOF inertia remains unimplemented.
+
+### Commits
+- Initial implementation commit: `5178ee912c70797c01d457a35af2263b45f97816`.
+- That commit's CI exposed a test-fixture error: the helper's default zero position-rate was an object although the fixture constructor indexed it as a three-element array. Four tests failed at fixture construction; the production typecheck/build stages completed. No result from that commit is treated as passing.
+- Corrected test-fixture commit and final code/documentation head: `a84dbe657739b8738bd05f00269c3d8fb8b4e80d`. The correction changes only the test fixture default.
+
+### Verification
+- Initial push CI: [run 46120705959](https://github.com/Lukasper42/Symulator/actions/runs/46120705959) — failed in four new tests due to the fixture default described above.
+- Initial pull-request CI: [run 46120710263](https://github.com/Lukasper42/Symulator/actions/runs/46120710263) — same fixture failure.
+- Final push CI: [run 46120820107](https://github.com/Lukasper42/Symulator/actions/runs/46120820107) — succeeded.
+- Final pull-request CI: [run 46120823182](https://github.com/Lukasper42/Symulator/actions/runs/46120823182) — succeeded.
+- Both final workflows executed `npm run verify`: strict TypeScript typecheck, production build and complete Node.js suite — **219 passed, 0 failed**.
+- Local typecheck/build/tests were not run; this execution used GitHub repository/Actions APIs and had no checked-out package runtime. No formatter script is defined. No browser, benchmark, fluid-dynamics, flight-reference or integrated variable-mass 6-DOF test was run.
+
+### Sources and scientific scope
+- No external vehicle data, fitted coefficients, empirical accuracy claims or physical reference values were introduced.
+- The equations are direct time derivatives of the centre-of-mass definition and parallel-axis theorem. The tests include an independently evaluated two-component closed-form case, common-translation/input-order invariants, the differentiated first-moment identity, and a finite-difference recomputation.
+- The API computes derivatives in fixed body axes only. It cannot verify that caller-supplied component samples share the supplied instant/frame, and it does not transform derivatives into inertial axes.
+- It does not provide exhaust linear/angular momentum flux, moving-origin open-system momentum transport, propellant slosh, a complete Euler equation or six-DOF integration. No variable-mass flight-dynamics claim is made.
+
+### Next open step
+- Derive the open-system angular-momentum balance for a clearly defined vehicle control volume and nozzle/exhaust control surface, including exhaust angular-momentum flux and the chosen reference-origin transport convention.
+- Validate torque-free and controlled cases against independent angular-momentum balances before considering any six-DOF integration. Keep the current constant-inertia solver contract unchanged until those derivations and tests are complete.
