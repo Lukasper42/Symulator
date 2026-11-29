@@ -219,3 +219,45 @@
 ### Next open step
 - Derive the open-system angular-momentum balance for a clearly defined vehicle control volume and nozzle/exhaust control surface, including exhaust angular-momentum flux and the chosen reference-origin transport convention.
 - Validate torque-free and controlled cases against independent angular-momentum balances before considering any six-DOF integration. Keep the current constant-inertia solver contract unchanged until those derivations and tests are complete.
+
+
+## 2026-11-29 — point-stream exhaust angular-momentum flux
+
+**Base commit:** `5172c00d2bce0de7033f3f6e2f5b8350b330c0ee`  
+**Final code commit:** `e0f7c981f1c3aaf4834884803fe4e6b8601c3782`
+
+### Repository inventory and priority
+- Re-read ROADMAP.md, ARCHITECTURE.md, DEVELOPMENT.md, README.md, the aggregate mass-property rate implementation/tests, the cylindrical tank rate model, the rocket-engine contract, the six-DOF rotational equations, and PR #1 metadata.
+- Pre-change branch head was `5172c00d2bce0de7033f3f6e2f5b8350b330c0ee`; PR #1 was open, unmerged, and targeted master. Master remained `12893ca8eef75056cf63b2ccb81a82dfe534f231`.
+- The current six-DOF model still uses a constant body-frame inertia tensor per burn. Aggregate mass-property rates existed but were not coupled to flight propagation and did not calculate exhaust angular-momentum flux.
+- The branch tree had no existing point-stream exhaust-flux module or equivalent public API. The next bounded dependency was therefore a single-outlet flux evaluator, not an open-system Euler equation or a six-DOF change.
+- GitHub repository/Actions APIs were used; no local checkout or local working-tree status was available. No claim is made about uncommitted local files.
+
+### Implemented
+- Added `evaluatePointStreamExhaustAngularMomentumFlux` to the public `vehicle-models` API, model version `point-stream-exhaust-angular-momentum-flux-v1`.
+- The request requires `AggregateMassPropertyRates`, the exact matching body-frame ID and TimeInstant, body angular velocity, nozzle-exit centroid position/rate relative to the same fixed body datum, exhaust-centroid velocity relative to the nozzle, and a non-negative outward mass-flow rate.
+- With `r = p_exit - R` and `rDot = pDot_exit - RDot`, the exhaust-centroid velocity relative to the instantaneous vehicle centre is `v_rel,O = omega x r + rDot + u_exit/nozzle`. The one-dimensional outlet flux is `Phi_H,out = mdot_out * (r x v_rel,O)`.
+- The explicit `rDot` term preserves the motion of the aggregate centre relative to the structural body datum; the `omega x r` term accounts for body rotation. A fixed nozzle must explicitly supply zero nozzle-centroid rate; a moving/gimballed exit must supply its actual rate.
+- The API returns the outward flux vector in N·m, the nozzle position relative to the aggregate centre, and the resulting exhaust-centroid velocity relative to that centre. It does not label the flux as an external torque.
+- Added six tests for a closed-form off-axis outlet, body rotation plus moving-centre transport, zero-flow and radial zero-flux cases, common-datum translation invariance, frame/time/input rejection, and cross-product/mass-flow overflow.
+- Updated ARCHITECTURE.md and DEVELOPMENT.md with equations and integration boundaries. Updated README.md to list the bounded evaluator and distinguish it from the still-unimplemented distributed flow and six-DOF coupling. ROADMAP.md was not changed; the documented Phase 4 constant-inertia solver scope remains accurate.
+
+### Commits and CI corrections
+- Initial implementation commit: `9ee06526bfd56983eacd7280f89815480330875f`. Its CI exposed that the shared cross-product API returns a Result; the first implementation treated it as a vector. Both workflows failed at strict TypeScript checking.
+- Error propagation was corrected in `213bb19ef9556685a8d1af612d78da7c63718bff`. CI then reached tests and exposed signed-zero expectations and an overflow fixture that overflowed the cross product earlier than intended.
+- Test corrections were committed in `8d1104dd1e63f6c57295aac40dab0c15043d3c29` and `e0f7c981f1c3aaf4834884803fe4e6b8601c3782`.
+- Final push CI: [run 46240371732](https://github.com/Lukasper42/Symulator/actions/runs/46240371732) — succeeded.
+- Final pull-request CI: [run 46240375074](https://github.com/Lukasper42/Symulator/actions/runs/46240375074) — succeeded.
+- Both final workflows executed `npm run verify`: strict TypeScript typecheck, production build and complete Node.js suite — **242 passed, 0 failed**.
+- Local typecheck/build/tests were not run; this execution used GitHub APIs and did not have a checked-out package runtime. No formatter script is defined. No browser, benchmark, CFD/nozzle-profile, flight-reference, or integrated variable-mass 6-DOF test was run.
+
+### Sources and scientific scope
+- Frank M. White, *Fluid Mechanics*, 4th ed., Section 3.5, Eqs. 3.51–3.56, pp. 158–159: angular momentum per unit mass is `r x V`; the one-dimensional control-surface flux is the outlet sum `(r x V)_out mdot_out` minus corresponding inlet terms. Source copy consulted: https://hydraulics.unibs.it/hydraulics/wp-content/uploads/2013/09/White_-_Fluid_mechanics%2C_4th_edition.pdf
+- The implementation is a single point stream at the mass-flow centroid. It does not integrate a finite exit-plane velocity/density profile, swirl, pressure moments, inlet streams, internal propellant/nozzle angular momentum, or the acceleration and transport terms for a translating/rotating control volume.
+- The evaluator returns only the flux. It is not a complete open-system Euler equation, physical external torque, jet-damping model, or six-DOF rotational derivative. No vehicle-specific exhaust-flow accuracy is claimed.
+- The six-DOF solver remains unchanged and continues to use constant inertia during each burn.
+
+### Next open step
+- Derive the complete angular-momentum balance for the chosen translating/rotating vehicle control volume, including origin-acceleration/transport terms and angular momentum stored in moving propellant and nozzle flow.
+- Extend from the point-stream approximation only when a defensible exit-plane distribution is available; then validate torque-free and known-moment cases against independent angular-momentum conservation references.
+- Keep the current six-DOF constant-inertia contract unchanged until those derivations and tests pass.
