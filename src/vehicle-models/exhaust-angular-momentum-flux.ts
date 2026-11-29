@@ -188,10 +188,12 @@ export function evaluatePointStreamExhaustAngularMomentumFlux(
     ));
   }
 
-  const rotationalVelocity = crossProduct(
+  const rotationalVelocityResult = crossProduct(
     input.bodyAngularVelocityBody,
     exitPosition,
   );
+  if (!rotationalVelocityResult.ok) return err(rotationalVelocityResult.error);
+  const rotationalVelocity = rotationalVelocityResult.value;
   const exhaustVelocityRelativeToCenterOfMass = Object.freeze({
     x: rotationalVelocity.x +
       exitPositionRate.x +
@@ -209,10 +211,14 @@ export function evaluatePointStreamExhaustAngularMomentumFlux(
     ));
   }
 
-  const specificAngularMomentum = crossProduct(
+  const specificAngularMomentumResult = crossProduct(
     exitPosition,
     exhaustVelocityRelativeToCenterOfMass,
   );
+  if (!specificAngularMomentumResult.ok) {
+    return err(specificAngularMomentumResult.error);
+  }
+  const specificAngularMomentum = specificAngularMomentumResult.value;
   const flow = input.outgoingMassFlowRate;
   const flux = Object.freeze({
     x: flow * specificAngularMomentum.x,
