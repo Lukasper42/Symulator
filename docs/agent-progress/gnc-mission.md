@@ -248,3 +248,42 @@ Mission phases still schedule registered boundary events; they do not themselves
 - The next mission increment remains an explicit phase-boundary pause/resume session. Durable process-restart recovery requires a runtime checkpoint import/restore contract; the current deterministic runtime is in-memory only.
 - Translational GNC remains blocked on an approved time-tagged trajectory source and navigation measurement/estimator contract with uncertainty semantics and independent reference data.
 - The current V&V matrix also records an independent COESA source-reconciliation blocker (reference radius, layer pressure precision and kinetic versus molecular-scale temperature semantics); that belongs to Flight Physics ownership and was not changed in this GNC/Mission increment.
+
+
+## 2026-11-29 — in-process mission phase-boundary checkpoint/resume
+
+**Inspected branch HEAD:** `1787851a8bb55fdf7d8b7b52254aac613d0bcfd3`  
+**Implementation commit:** `dcc7a36f8ccaeb0f04e40f2fc55d9bb35132b38c`  
+**Typecheck correction / final code commit:** `a381d7c3e84cb76759be2edd1cf0e9e668026049`
+
+### Repository decision
+
+- Re-read the current ROADMAP, ARCHITECTURE, DEVELOPMENT, README, mission runner/contracts/tests, deterministic runtime and PR #1. The branch had advanced beyond the previous GNC report: the latest integrated work includes revisioned mission-configuration persistence, the Hohmann input-boundary fix, and point-stream exhaust angular-momentum flux with independent invariants.
+- No concurrent mission phase checkpoint/resume implementation was present. The translational GNC source-contract blockers remain unchanged.
+- The deterministic runtime retains complete run state in memory and exposes immutable run lookup, event scheduling and advancement. It does not expose a durable export/import operation for its private scenario registry and pending event payloads. Therefore this increment is explicitly in-process only.
+
+### Implemented
+
+- Added `beginMissionPlan`, which validates the plan, creates the runtime run, binds its initial checkpoint to a replay-manifest fingerprint, and returns before executing the first phase.
+- Added `resumeMissionPlan`, which executes exactly one phase and returns either a new immutable checkpoint or a terminal completed/failed outcome. Hosts pause by retaining the checkpoint and resume by supplying it to the next call.
+- Checkpoints bind mission ID/version, manifest fingerprint, next phase index, committed snapshot prefix and the exact immutable run object returned by the owning runtime.
+- Resume verifies mission/manifest compatibility, kernel/model metadata, phase-prefix timestamps and sequence, processed event IDs, absence of pending events, runtime run status/advance count, and that `getRun` returns the exact checkpoint run object. Stale or cross-runtime checkpoints are rejected before event scheduling or advancement.
+- Kept `executeMissionPlan` backward-compatible as a one-shot convenience wrapper over begin/resume.
+- Added tests for pause/resume replay equivalence, event processing exactly once across phase boundaries, stale checkpoint reuse, cross-runtime and changed-plan rejection, out-of-band advancement rejection, partial event-scheduling failure/cancellation, and terminal model failure with last-committed-snapshot retention.
+- No physical transition (engine cutoff physics, stage mass change, separation impulse, restart, payload deployment or recovery), GNC law, flight model, or roadmap exit criterion was changed.
+
+### Verification
+
+- The first implementation commit's Push and Pull Request workflows failed at strict TypeScript checking because TypeScript did not narrow the terminal progress union after the loop. The one-shot wrapper was corrected to use an explicit terminal-state loop; no runtime behavior or public contract changed in that correction.
+- Final code commit Push CI: [run 46270542741](https://github.com/Lukasper42/Symulator/actions/runs/46270542741) — succeeded. Strict typecheck, production build and complete Node suite: **249 passed, 0 failed, 0 skipped**.
+- Final code commit Pull Request CI: [run 46270547437](https://github.com/Lukasper42/Symulator/actions/runs/46270547437) — succeeded. Strict typecheck, production build and complete Node suite: **249 passed, 0 failed, 0 skipped**.
+- Local format/typecheck/build/test commands were not run; this execution used GitHub repository and Actions interfaces without a checked-out working tree. No dedicated formatter script is defined.
+- No external scientific source was required: this increment changes discrete mission-session orchestration, not a physical equation, model parameter or reference value.
+- The existing FNV-1a replay-manifest fingerprint remains non-cryptographic change-detection metadata; it is not used as authentication or a security boundary.
+
+### Limitations and next step
+
+- Checkpoint schema v1 is in-process only and must be resumed with the same deterministic runtime instance and the same immutable run object. The caller must be the sole owner of the run and serialize resume calls; out-of-band or concurrent runtime mutation is unsupported.
+- The checkpoint does not serialize private scenario/model registrations or pending event payloads and cannot survive process restart. Durable resume requires a kernel-owned checkpoint import/export contract with complete pending-event state and compatible model implementation identities.
+- This is not pause/resume for the separate asynchronous six-DOF single-burn application mission. That path needs a flight-dynamics resume boundary and accepted-state telemetry-history continuity.
+- Translational GNC remains blocked on an approved time-tagged trajectory source and an independent navigation measurement/estimator contract with uncertainty semantics and reference data. Vehicle-coupled TVC remains blocked on verified nozzle geometry and actuator parameters; variable-mass 6-DOF coupling remains a separate physics task.
