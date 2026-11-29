@@ -95,3 +95,35 @@ Created an initial independent V&V matrix and source-traceability register at `d
 ### Next step
 - Flight Physics owner to reconcile the radius, base-pressure precision and `T` versus `TM` contract with the primary report, and document whether the current behavior is intended as a bounded approximation or a primary-standard implementation.
 - After that owner-reviewed resolution, V&V should add a non-circular source-derived fixture with explicit primary values, SI conversions, validity range and row-specific precision.
+
+
+## 2026-11-29 — independent point-stream exhaust-flux verification
+
+### Live repository inventory and task selection
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, `package.json`, `.github/workflows/ci.yml`, the point-stream flux implementation and module-owned tests, the V&V matrix, PR #1 metadata and relevant PR patches, recent commits, and actual Actions job logs.
+- Pre-change development head: `97a79007a4da09d9be5bf31f1a9aeedaff60fc80`; `master`: `12893ca8eef75056cf63b2ccb81a82dfe534f231`. PR #1 remained open, unmerged and targeted `master`; it contained 163 commits and 121 changed files.
+- Pre-change head push and PR workflows 46240509869 and 46240516504 both succeeded. Their actual logs show strict TypeScript typecheck, production build and **242 passed, 0 failed, 0 skipped**.
+- Selected exactly one bounded V&V task: add independent analytic evidence for the newly introduced one-dimensional point-stream exhaust angular-momentum flux term. The Flight Physics implementation and its six feature-owned tests were inspected but not modified.
+
+### Evidence delivered
+- Added `tests/verification/point-stream-exhaust-angular-momentum-flux.test.mjs`.
+- The fixed-origin non-axis-aligned case uses `r = (2, −1, 3) m`, `ω = (1, 2, −1) rad/s`, `ṙ = (0.5, −0.5, 1) m/s`, `u = (4, 2, −6) m/s`, and `ṁ = 0.25 kg/s`. An independent scalar calculation gives `V = ω × r + ṙ + u = (9.5, −3.5, −10) m/s`, `r × V = (20.5, 48.5, 2.5) m²/s`, and `Φ_H,out = (5.125, 12.125, 0.625) N·m`.
+- A second test rotates every input by a proper +90° body-z rotation and checks that the output rotates to `(−12.125, 5.125, 0.625) N·m`. The test uses scalar expected values and does not call the production cross-product helper.
+- Dimensional check: `(kg/s)(m)(m/s) = kg·m²/s² = N·m`.
+- Updated `docs/verification/verification-matrix.md` with the separate AV/SV row, exact textbook edition/section/equation/page citation, fixed-origin scope and explicit non-inertial limitations.
+- Test-and-matrix commit: `867f86d65db26bddb4e1d350f130c4aadd0d33f2`.
+
+### Verification
+- Push CI [run 46253936212](https://github.com/Lukasper42/Symulator/actions/runs/46253936212): succeeded; actual log shows `npm run verify`, strict TypeScript typecheck, production build and **244 passed, 0 failed, 0 skipped**.
+- PR CI [run 46253941192](https://github.com/Lukasper42/Symulator/actions/runs/46253941192): succeeded; actual log shows the same checks and **244 passed, 0 failed, 0 skipped**.
+- Local typecheck/build/tests were not run because this session used the GitHub repository and Actions APIs without a checked-out package runtime. The workflow does not report coverage. No browser, benchmark, CFD/nozzle-profile, measured exhaust, flight-reference, uncertainty or operational qualification test was run.
+
+### Source and interpretation
+- Frank M. White, `Fluid Mechanics`, 4th ed., WCB/McGraw-Hill, 1999, ISBN 0-07-116848-6, §3.5, Eqs. (3.51)–(3.56), pp. 158–159. Equation (3.51) defines specific angular momentum as `r × V`; Eq. (3.56) gives the one-dimensional outlet/inlet control-surface flux. Bibliographic record: https://books.google.com/books?id=fa_pAAAAMAAJ. Consulted text copy: https://hydraulics.unibs.it/hydraulics/wp-content/uploads/2013/09/White_-_Fluid_mechanics%2C_4th_edition.pdf.
+- White's Eqs. (3.53)–(3.54) include relative-acceleration terms for a non-inertial control volume. The new independent case fixes the instantaneous centre of mass so it tests the one-dimensional inertial-control-volume flux term only. Existing feature tests exercise the moving-centre kinematic term, but this run does not claim an independent complete translating/rotating control-volume balance.
+- The evaluator remains a single point stream at the mass-flow centroid. Finite exit-plane profiles, swirl, pressure moments, inlet streams, internal fluid angular momentum, acceleration/transport terms and 6-DOF coupling remain outside the verified scope. No production code, ordinary feature tests, CI configuration, roadmap or other work-area files were changed.
+
+### Limitations and next step
+- This is analytic/software verification of one bounded flux term, not validation against measured exhaust data and not a complete open-system rotational model.
+- Next dependency: define the vehicle control volume and reference-origin convention, derive the complete translating/rotating angular-momentum balance including storage and transport terms, and obtain independent conservation cases before any 6-DOF integration.
+- The COESA source-reconciliation blocker from 2026-11-28 remains assigned to Flight Physics; this V&V run did not alter its implementation or evidence.

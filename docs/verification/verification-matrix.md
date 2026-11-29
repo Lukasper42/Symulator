@@ -151,6 +151,18 @@ For documentation commit `c562c80378864330e244c2f80668f04b58db4a89`:
 - Both actual job logs show `npm run verify`, strict TypeScript typecheck, production build and **219 passed, 0 failed, 0 skipped**.
 - This commit changed documentation only; local commands were not run.
 
+
+### 2026-11-29 point-stream flux independent evidence
+
+For test-and-matrix commit `867f86d65db26bddb4e1d350f130c4aadd0d33f2`:
+
+- Push CI: <https://github.com/Lukasper42/Symulator/actions/runs/46253936212> — succeeded.
+- PR CI: <https://github.com/Lukasper42/Symulator/actions/runs/46253941192> — succeeded.
+- Both actual job logs show `npm run verify`, strict TypeScript typecheck, production build and **244 passed, 0 failed, 0 skipped**.
+- The two additional tests are under `tests/verification/point-stream-exhaust-angular-momentum-flux.test.mjs`; they add an independent non-axis-aligned scalar oracle and proper-rotation covariance check.
+- Local typecheck/build/tests were not run in this GitHub-API-only session. The workflow publishes no coverage metric. No distributed exhaust-flow, full non-inertial control-volume, CFD, flight-data, uncertainty or operational qualification evidence was produced.
+
+
 ## 6. Interpretation
 
 The repository has a useful software-verification and selected analytic/reference-case foundation. The evidence is uneven: some areas use exact analytic or standards-derived oracles, while several fixture sources are not pinned sufficiently to reproduce their origin. There is currently no independent real-vehicle flight-data validation, quantified end-to-end uncertainty campaign or operational qualification. Passing the present CI suite must not be interpreted as flight safety, flight readiness or certification.
