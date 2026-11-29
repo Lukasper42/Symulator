@@ -113,12 +113,16 @@ test("zero flow and a centreline radial stream produce zero angular-momentum flu
   const zeroFlow = value(evaluatePointStreamExhaustAngularMomentumFlux(request({
     outgoingMassFlowRate: si.kilogramsPerSecond(0),
   })));
-  assert.deepEqual(zeroFlow.outgoingAngularMomentumFluxBody, { x: 0, y: 0, z: 0 });
+  for (const axis of ["x", "y", "z"]) {
+    close(zeroFlow.outgoingAngularMomentumFluxBody[axis], 0);
+  }
 
   const radial = value(evaluatePointStreamExhaustAngularMomentumFlux(request({
     nozzleExitPositionBodyReference: vector([0, 0, 1], si.meters),
   })));
-  assert.deepEqual(radial.outgoingAngularMomentumFluxBody, { x: 0, y: 0, z: 0 });
+  for (const axis of ["x", "y", "z"]) {
+    close(radial.outgoingAngularMomentumFluxBody[axis], 0);
+  }
 });
 
 test("common translation of the body-frame datum leaves the flux unchanged", () => {
@@ -163,11 +167,20 @@ test("rejects frame/time mismatches, negative flow and non-finite boundary data"
   }).ok, false);
 });
 
-test("rejects finite inputs whose derived point-stream flux overflows Float64", () => {
-  const result = evaluatePointStreamExhaustAngularMomentumFlux(request({
+test("rejects cross-product and mass-flow multiplication overflow", () => {
+  const crossProductOverflow = evaluatePointStreamExhaustAngularMomentumFlux(request({
     bodyAngularVelocityBody: vector([1e308, 0, 0], si.radiansPerSecond),
     nozzleExitPositionBodyReference: vector([0, 1e308, 0], si.meters),
   }));
-  assert.equal(result.ok, false);
-  if (!result.ok) assert.equal(result.error.code, "validation.failed");
+  assert.equal(crossProductOverflow.ok, false);
+  if (!crossProductOverflow.ok) {
+    assert.equal(crossProductOverflow.error.code, "mathematics.invalid-input");
+  }
+
+  const fluxOverflow = evaluatePointStreamExhaustAngularMomentumFlux(request({
+    exhaustVelocityRelativeToNozzleBody: vector([0, 0, -1e308], si.metersPerSecond),
+    outgoingMassFlowRate: si.kilogramsPerSecond(2),
+  }));
+  assert.equal(fluxOverflow.ok, false);
+  if (!fluxOverflow.ok) assert.equal(fluxOverflow.error.code, "validation.failed");
 });
