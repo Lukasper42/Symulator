@@ -1,4 +1,4 @@
-import { err, identifier, ok, si } from "../foundation/index.js";
+import { compareTimeInstants, err, identifier, ok, si } from "../foundation/index.js";
 import type { DomainError, JsonObject, Result, TimeInstant } from "../foundation/index.js";
 import { validateMissionConfiguration } from "../configuration/index.js";
 import type { MissionConfiguration } from "../configuration/index.js";
@@ -8,10 +8,13 @@ import {
 } from "../flight-dynamics/index.js";
 import type { SixDofRocketFlightConfiguration, SixDofRocketFlightRun } from "../flight-dynamics/index.js";
 import { DORMAND_PRINCE_54_METHOD } from "../numerical-integration/index.js";
-import type { DormandPrince54AcceptedState } from "../numerical-integration/index.js";
+import type {
+  DormandPrince54AcceptedState,
+  DormandPrince54Checkpoint,
+} from "../numerical-integration/index.js";
 import { normalizeQuaternion } from "../mathematics/index.js";
 import { createPointMassGravityModel } from "../orbital-mechanics/index.js";
-import { createInMemoryTelemetryRecorder } from "../telemetry/index.js";
+import { createInMemoryTelemetryRecorder, restoreTelemetryArchive } from "../telemetry/index.js";
 import type { TelemetryArchive, TelemetryFrame, TelemetrySample, TelemetryValue } from "../telemetry/index.js";
 import type { SimulationSnapshot } from "../simulation-core/index.js";
 import type { VehicleState } from "../vehicle-models/index.js";
@@ -23,6 +26,28 @@ export interface MissionExecutionResult {
   readonly telemetryArchive: TelemetryArchive;
   /** One actual telemetry frame for the initial state and every accepted ODE endpoint. */
   readonly telemetrySampling: "initial-and-accepted-step-endpoints";
+}
+
+export interface MissionExecutionPausedProgress {
+  readonly status: "paused";
+  /** Exact simulation instant at which this execution slice committed. */
+  readonly at: TimeInstant;
+  readonly flight: SixDofRocketFlightRun;
+  readonly telemetryArchive: TelemetryArchive;
+}
+
+export type MissionExecutionProgress =
+  | MissionExecutionPausedProgress
+  | { readonly status: "completed"; readonly result: MissionExecutionResult };
+
+/**
+ * In-process, single-owner session for the asynchronous six-DOF mission use case.
+ * Each advanceUntil call commits one simulation-time slice; pausing means not
+ * requesting another slice. It does not interrupt an in-flight solver call.
+ */
+export interface MissionExecutionSession {
+  readonly endAt: TimeInstant;
+  advanceUntil(until: TimeInstant): Promise<Result<MissionExecutionProgress, DomainError>>;
 }
 
 interface VehicleStateInput {
@@ -282,134 +307,341 @@ function createAcceptedStateTelemetryFrame(
   );
 }
 
+
+function createFlightConfiguration(
+  configuration: MissionConfiguration,
+): Result<SixDofRocketFlightConfiguration, DomainError> {
+  const gravity = createPointMassGravityModel(configuration.gravity.definition);
+  if (!gravity.ok) return gravity;
+
+  const vehicle = configuration.vehicle;
+  return ok(Object.freeze({
+    id: identifier<"model-id">(configuration.id + ":six-dof"),
+    version: vehicle.version,
+    vehicleId: vehicle.id,
+    primaryBody: configuration.primaryBody,
+    inertialFrame: configuration.frame.id,
+    referenceRadius: configuration.environment.referenceRadius,
+    dryMass: vehicle.dryMass,
+    payloadMass: vehicle.payloadMass,
+    initialPropellantMass: vehicle.initialPropellantMass,
+    initialPositionInertial: vehicle.initialPositionInertial,
+    initialVelocityInertial: vehicle.initialVelocityInertial,
+    initialAttitudeBodyToInertial: vehicle.initialAttitudeBodyToInertial,
+    initialAngularVelocityBody: vehicle.initialAngularVelocityBody,
+    inertiaTensorBody: vehicle.inertiaTensorBody,
+    atmosphereAngularVelocityInertial: configuration.environment.atmosphereAngularVelocityInertial,
+    windVelocityInertial: configuration.environment.windVelocityInertial,
+    engine: configuration.propulsion.definition,
+    thrustDirectionBody: vehicle.thrustDirectionBody,
+    engineMountPositionBody: vehicle.engineMountPositionBody,
+    throttle: vehicle.throttle,
+    referenceArea: vehicle.referenceAreaSquareMeters,
+    dragCoefficient: vehicle.dragCoefficient,
+    liftCoefficient: vehicle.liftCoefficient,
+    liftNormalDirectionBody: vehicle.liftNormalDirectionBody,
+    aerodynamicCenterOfPressureBody: vehicle.aerodynamicCenterOfPressureBody,
+    controlMomentBody: vehicle.controlMomentBody,
+    ...(configuration.attitudeRegulationController === undefined
+      ? {}
+      : { attitudeRegulationController: configuration.attitudeRegulationController }),
+    gravity: gravity.value,
+  }));
+}
+
+function copyInstant(at: TimeInstant): TimeInstant {
+  return Object.freeze({
+    epoch: Object.freeze({
+      iso8601: at.epoch.iso8601,
+      standard: at.epoch.standard,
+    }),
+    elapsed: si.seconds(at.elapsed),
+  });
+}
+
+function executionFailure(
+  message: string,
+  code: DomainError["code"] = "simulation.invalid-state",
+  cause?: unknown,
+): DomainError {
+  return Object.freeze({
+    name: "DomainError",
+    code,
+    message,
+    ...(cause === undefined ? {} : { cause }),
+  });
+}
+
+function sameState(left: readonly number[], right: readonly number[]): boolean {
+  return left.length === right.length &&
+    left.every((value, index) => value === right[index]);
+}
+
 /**
- * Execute a validated Earth single-burn mission outside the synchronous
- * deterministic-kernel model contract. The ODE solver is asynchronous and
- * remains in the flight-dynamics boundary.
+ * Create an immutable-configuration, in-process mission session. Hosts request
+ * bounded simulation-time slices with advanceUntil; the returned paused state
+ * is committed and may be inspected while no further slice is requested.
  */
-export async function executeMissionConfiguration(
+export async function createMissionExecutionSession(
   raw: unknown,
-): Promise<Result<MissionExecutionResult, DomainError>> {
+): Promise<Result<MissionExecutionSession, DomainError>> {
   try {
     const validation = validateMissionConfiguration(raw);
     if (!validation.ok) return validation;
 
     const configuration = validation.value.configuration;
-    const gravity = createPointMassGravityModel(configuration.gravity.definition);
-    if (!gravity.ok) return gravity;
+    const flightConfiguration = createFlightConfiguration(configuration);
+    if (!flightConfiguration.ok) return flightConfiguration;
 
-    const vehicle = configuration.vehicle;
-    const flightConfiguration: SixDofRocketFlightConfiguration = Object.freeze({
-      id: identifier<"model-id">(configuration.id + ":six-dof"),
-      version: vehicle.version,
-      vehicleId: vehicle.id,
-      primaryBody: configuration.primaryBody,
-      inertialFrame: configuration.frame.id,
-      referenceRadius: configuration.environment.referenceRadius,
-      dryMass: vehicle.dryMass,
-      payloadMass: vehicle.payloadMass,
-      initialPropellantMass: vehicle.initialPropellantMass,
-      initialPositionInertial: vehicle.initialPositionInertial,
-      initialVelocityInertial: vehicle.initialVelocityInertial,
-      initialAttitudeBodyToInertial: vehicle.initialAttitudeBodyToInertial,
-      initialAngularVelocityBody: vehicle.initialAngularVelocityBody,
-      inertiaTensorBody: vehicle.inertiaTensorBody,
-      atmosphereAngularVelocityInertial: configuration.environment.atmosphereAngularVelocityInertial,
-      windVelocityInertial: configuration.environment.windVelocityInertial,
-      engine: configuration.propulsion.definition,
-      thrustDirectionBody: vehicle.thrustDirectionBody,
-      engineMountPositionBody: vehicle.engineMountPositionBody,
-      throttle: vehicle.throttle,
-      referenceArea: vehicle.referenceAreaSquareMeters,
-      dragCoefficient: vehicle.dragCoefficient,
-      liftCoefficient: vehicle.liftCoefficient,
-      liftNormalDirectionBody: vehicle.liftNormalDirectionBody,
-      aerodynamicCenterOfPressureBody: vehicle.aerodynamicCenterOfPressureBody,
-      controlMomentBody: vehicle.controlMomentBody,
-      ...(configuration.attitudeRegulationController === undefined
-        ? {}
-        : { attitudeRegulationController: configuration.attitudeRegulationController }),
-      gravity: gravity.value,
-    });
+    let checkpoint: DormandPrince54Checkpoint | undefined;
+    let acceptedStates: readonly DormandPrince54AcceptedState[] = Object.freeze([]);
+    let telemetryArchive: TelemetryArchive | undefined;
+    let currentProgress: MissionExecutionProgress | undefined;
+    let completedResult: MissionExecutionResult | undefined;
+    let maximumObservedErrorNorm = 0;
+    let advancing = false;
 
-    const flight = await simulateSixDofRocketFlight({
-      configuration: flightConfiguration,
-      startAt: configuration.simulation.startAt,
-      endAt: configuration.simulation.endAt,
-      recordAcceptedStates: true,
-    }, configuration.integrator);
-    if (!flight.ok) return flight;
-
-    const acceptedStates = flight.value.integration.acceptedStates;
-    if (acceptedStates === undefined || acceptedStates.length === 0 ||
-        acceptedStates.length !== flight.value.integration.statistics.acceptedSteps + 1) {
-      return err(Object.freeze({
-        name: "DomainError",
-        code: "simulation.invalid-state",
-        message: "Six-DOF integration did not return a complete accepted-state history for telemetry.",
-      }));
-    }
-    const firstState = acceptedStates[0]!;
-    const lastState = acceptedStates[acceptedStates.length - 1]!;
-    if (!sameInstant(firstState.at, configuration.simulation.startAt) ||
-        !sameInstant(lastState.at, flight.value.integration.finalAt) ||
-        lastState.state.length !== flight.value.integration.finalState.length ||
-        !lastState.state.every((value, index) => value === flight.value.integration.finalState[index])) {
-      return err(Object.freeze({
-        name: "DomainError",
-        code: "simulation.invalid-state",
-        message: "Accepted-state history does not match the requested start and committed integration result.",
-      }));
-    }
-    for (let index = 0; index < acceptedStates.length; index += 1) {
-      const current = acceptedStates[index]!;
-      if (current.at.epoch.iso8601 !== configuration.simulation.startAt.epoch.iso8601 ||
-          current.at.epoch.standard !== configuration.simulation.startAt.epoch.standard) {
-        return err(Object.freeze({
-          name: "DomainError",
-          code: "simulation.invalid-state",
-          message: "Accepted-state telemetry changed the mission epoch or time standard.",
-        }));
+    const advanceUntil = async (
+      until: TimeInstant,
+    ): Promise<Result<MissionExecutionProgress, DomainError>> => {
+      if (advancing) {
+        return err(executionFailure(
+          "A mission execution slice is already in progress; concurrent advancement is not supported.",
+        ));
       }
-      if (index > 0 && current.at.elapsed <= acceptedStates[index - 1]!.at.elapsed) {
-        return err(Object.freeze({
-          name: "DomainError",
-          code: "simulation.invalid-state",
-          message: "Accepted-state telemetry instants must be strictly increasing.",
-        }));
-      }
-    }
+      advancing = true;
+      try {
+        if (completedResult !== undefined) {
+          if (
+            currentProgress?.status === "completed" &&
+            sameInstant(until, completedResult.flight.integration.finalAt)
+          ) return ok(currentProgress);
+          return err(executionFailure(
+            "A completed mission execution session cannot be advanced again.",
+          ));
+        }
 
-    const recorder = createInMemoryTelemetryRecorder(
-      configuration.simulation.simulationId,
-      configuration.simulation.scenarioId,
-    );
-    for (let sequence = 0; sequence < acceptedStates.length; sequence += 1) {
-      const frame = createAcceptedStateTelemetryFrame(
-        configuration,
-        acceptedStates[sequence]!,
-        sequence,
-        sequence === acceptedStates.length - 1,
-        flight.value,
-      );
-      if (!frame.ok) return frame;
-      const saved = await recorder.publish(frame.value);
-      if (!saved.ok) return saved;
-    }
+        const fromStart = compareTimeInstants(configuration.simulation.startAt, until);
+        if (!fromStart.ok) return fromStart;
+        const toEnd = compareTimeInstants(until, configuration.simulation.endAt);
+        if (!toEnd.ok) return toEnd;
+        if (fromStart.value > 0 || toEnd.value > 0) {
+          return err(executionFailure(
+            "Mission execution slice must lie within the configured simulation interval.",
+            "simulation.invalid-time",
+          ));
+        }
+
+        const requestedAt = copyInstant(until);
+        if (checkpoint !== undefined) {
+          const order = compareTimeInstants(checkpoint.at, requestedAt);
+          if (!order.ok) return order;
+          if (order.value > 0) {
+            return err(executionFailure(
+              "Mission execution cannot resume before its last committed checkpoint.",
+              "simulation.invalid-time",
+            ));
+          }
+          if (order.value === 0) {
+            if (currentProgress !== undefined) return ok(currentProgress);
+            return err(executionFailure(
+              "Mission checkpoint exists without a committed progress result.",
+            ));
+          }
+        }
+
+        const flightResult = await simulateSixDofRocketFlight({
+          configuration: flightConfiguration.value,
+          startAt: checkpoint?.at ?? configuration.simulation.startAt,
+          endAt: requestedAt,
+          recordAcceptedStates: true,
+          ...(checkpoint === undefined ? {} : { checkpoint }),
+        }, configuration.integrator);
+        if (!flightResult.ok) return flightResult;
+
+        const integration = flightResult.value.integration;
+        const sliceStates = integration.acceptedStates;
+        const previousAcceptedSteps = checkpoint?.acceptedSteps ?? 0;
+        const newAcceptedSteps = integration.statistics.acceptedSteps - previousAcceptedSteps;
+        if (
+          sliceStates === undefined ||
+          sliceStates.length === 0 ||
+          !Number.isSafeInteger(newAcceptedSteps) ||
+          newAcceptedSteps < 0 ||
+          sliceStates.length !== newAcceptedSteps + 1
+        ) {
+          return err(executionFailure(
+            "Six-DOF restart history must contain exactly the checkpoint state and every newly accepted endpoint.",
+          ));
+        }
+
+        const firstState = sliceStates[0];
+        const lastState = sliceStates[sliceStates.length - 1];
+        if (
+          firstState === undefined ||
+          lastState === undefined ||
+          (checkpoint === undefined
+            ? !sameInstant(firstState.at, configuration.simulation.startAt)
+            : !sameInstant(firstState.at, checkpoint.at) ||
+              !sameState(firstState.state, checkpoint.state)) ||
+          !sameInstant(lastState.at, integration.finalAt) ||
+          !sameState(lastState.state, integration.finalState)
+        ) {
+          return err(executionFailure(
+            "Six-DOF restart history does not match the previous checkpoint and committed integration endpoint.",
+          ));
+        }
+
+        for (let index = 0; index < sliceStates.length; index += 1) {
+          const current = sliceStates[index];
+          if (
+            current === undefined ||
+            current.state.length !== SIX_DOF_ROCKET_STATE_INDEX.dimension ||
+            !current.state.every(Number.isFinite) ||
+            current.at.epoch.iso8601 !== configuration.simulation.startAt.epoch.iso8601 ||
+            current.at.epoch.standard !== configuration.simulation.startAt.epoch.standard
+          ) {
+            return err(executionFailure(
+              "Six-DOF accepted states must retain the mission epoch and fourteen finite state components.",
+            ));
+          }
+          if (
+            index > 0 &&
+            current.at.elapsed <= sliceStates[index - 1]!.at.elapsed
+          ) {
+            return err(executionFailure(
+              "Six-DOF accepted-state instants must be strictly increasing within each execution slice.",
+            ));
+          }
+        }
+
+        const reachedMissionEnd = sameInstant(integration.finalAt, configuration.simulation.endAt);
+        const completed = integration.status === "event" || reachedMissionEnd;
+        if (!completed && !sameInstant(integration.finalAt, requestedAt)) {
+          return err(executionFailure(
+            "A non-terminal execution slice must stop at its exact requested simulation instant.",
+          ));
+        }
+
+        const newStates = checkpoint === undefined ? sliceStates : sliceStates.slice(1);
+        const combinedStates = Object.freeze([...acceptedStates, ...newStates]);
+        const recorderResult = telemetryArchive === undefined
+          ? ok(createInMemoryTelemetryRecorder(
+            configuration.simulation.simulationId,
+            configuration.simulation.scenarioId,
+          ))
+          : await restoreTelemetryArchive(telemetryArchive);
+        if (!recorderResult.ok) return recorderResult;
+        const recorder = recorderResult.value;
+        let sequence = telemetryArchive?.frames.length ?? 0;
+        const firstNewIndex = checkpoint === undefined ? 0 : 1;
+        for (let index = firstNewIndex; index < sliceStates.length; index += 1) {
+          const state = sliceStates[index];
+          if (state === undefined) {
+            return err(executionFailure("Accepted-state history contains a missing entry."));
+          }
+          const isFinalFrame = completed && index === sliceStates.length - 1;
+          const frame = createAcceptedStateTelemetryFrame(
+            configuration,
+            state,
+            sequence,
+            isFinalFrame,
+            flightResult.value,
+          );
+          if (!frame.ok) return frame;
+          const published = await recorder.publish(frame.value);
+          if (!published.ok) return published;
+          sequence += 1;
+        }
+
+        const nextArchive = recorder.archive();
+        if (nextArchive.frames.length !== combinedStates.length) {
+          return err(executionFailure(
+            "Mission telemetry frame count must equal the committed accepted-state history length.",
+          ));
+        }
+        const nextMaximumObservedErrorNorm = Math.max(
+          maximumObservedErrorNorm,
+          integration.statistics.maximumObservedErrorNorm,
+        );
+        const mergedIntegration = Object.freeze({
+          ...integration,
+          acceptedStates: combinedStates,
+          statistics: Object.freeze({
+            ...integration.statistics,
+            maximumObservedErrorNorm: nextMaximumObservedErrorNorm,
+          }),
+        });
+        const mergedFlight: SixDofRocketFlightRun = Object.freeze({
+          ...flightResult.value,
+          integration: mergedIntegration,
+        });
+
+        const nextProgress: MissionExecutionProgress = completed
+          ? Object.freeze({
+            status: "completed" as const,
+            result: Object.freeze({
+              configuration,
+              warnings: validation.value.warnings,
+              flight: mergedFlight,
+              telemetryArchive: nextArchive,
+              telemetrySampling: "initial-and-accepted-step-endpoints" as const,
+            }),
+          })
+          : Object.freeze({
+            status: "paused" as const,
+            at: integration.finalAt,
+            flight: mergedFlight,
+            telemetryArchive: nextArchive,
+          });
+
+        checkpoint = integration.checkpoint;
+        acceptedStates = combinedStates;
+        telemetryArchive = nextArchive;
+        maximumObservedErrorNorm = nextMaximumObservedErrorNorm;
+        currentProgress = nextProgress;
+        if (nextProgress.status === "completed") completedResult = nextProgress.result;
+        return ok(nextProgress);
+      } catch (cause) {
+        return err(executionFailure(
+          "Mission execution slice failed unexpectedly at the application boundary.",
+          "data.unavailable",
+          cause,
+        ));
+      } finally {
+        advancing = false;
+      }
+    };
 
     return ok(Object.freeze({
-      configuration,
-      warnings: validation.value.warnings,
-      flight: flight.value,
-      telemetryArchive: recorder.archive(),
-      telemetrySampling: "initial-and-accepted-step-endpoints" as const,
+      endAt: configuration.simulation.endAt,
+      advanceUntil,
     }));
   } catch (cause) {
-    return err(Object.freeze({
-      name: "DomainError",
-      code: "data.unavailable",
-      message: "Mission execution failed unexpectedly at the application boundary.",
+    return err(executionFailure(
+      "Mission execution session could not be created at the application boundary.",
+      "data.unavailable",
       cause,
-    }));
+    ));
   }
+}
+
+/**
+ * Execute a validated Earth single-burn mission to its configured end instant.
+ * The one-shot API is a convenience wrapper over the same resumable session
+ * used by hosts that advance through bounded simulation-time slices.
+ */
+export async function executeMissionConfiguration(
+  raw: unknown,
+): Promise<Result<MissionExecutionResult, DomainError>> {
+  const session = await createMissionExecutionSession(raw);
+  if (!session.ok) return session;
+  const progress = await session.value.advanceUntil(session.value.endAt);
+  if (!progress.ok) return progress;
+  if (progress.value.status !== "completed") {
+    return err(executionFailure(
+      "Mission execution reached its requested end instant without a completed outcome.",
+    ));
+  }
+  return ok(progress.value.result);
 }

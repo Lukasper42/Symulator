@@ -99,3 +99,8 @@ After editing the exported document, replace it using the current revision print
     npm run mission-config -- replace ./missions ./mission-edited.json EXPECTED_REVISION
 
 The repository validates mission schema v1, stores the original document in a separate versioned envelope, verifies a canonical-JSON SHA-256 checksum, and publishes create/replace operations atomically. Stale revisions and active/stale writer locks fail closed instead of silently overwriting another edit. A stale lock requires operator inspection before manual removal. Unknown envelope versions are rejected; no migration is implied. Files are limited to 2 MiB and require a host supporting no-follow file opens, hard links, atomic same-directory rename and directory synchronization. SHA-256 detects accidental changes but does not authenticate a writer. This is local mission-configuration storage, not backup, cloud/database storage or an interactive mission editor.
+
+
+## In-process mission execution sessions
+
+The application API `createMissionExecutionSession` supports explicit simulation-time slices for the asynchronous six-DOF single-burn use case. A host calls `advanceUntil` to commit a slice and pauses between calls by withholding the next request. Resumption continues from the accepted Dormand–Prince checkpoint and appends only new telemetry endpoints. Concurrent advancement is rejected. The session is in-process, single-owner and not interruptible during an active solver slice; it is not a durable process-restart checkpoint or a wall-clock real-time scheduler. The existing `executeMissionConfiguration` remains the one-shot API and uses the same session implementation.

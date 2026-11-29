@@ -200,6 +200,14 @@ Exit condition: mission inputs, solver/model/data provenance, phase-boundary eve
 - Checkpoints bind mission identity/version, replay-manifest fingerprint, kernel/model metadata, the exact committed snapshot prefix, phase index and processed event IDs. Resume rejects stale checkpoints and checkpoints from another in-memory runtime before scheduling or advancing.
 - Scope is intentionally in-process and single-owner. This does not persist the deterministic runtime's private scenario/model registry or event payload queue, and it does not yet pause/resume the separate six-DOF application mission use case or survive process restart.
 
+### Implemented sixth increment — in-process six-DOF application sessions
+
+- Added `createMissionExecutionSession` with explicit `advanceUntil(TimeInstant)` slices for the asynchronous six-DOF mission use case. Each slice commits an accepted-state checkpoint; a host pauses between calls and resumes on the same in-process session.
+- The application merges per-slice accepted-state histories and telemetry without duplicating the shared checkpoint frame. Telemetry is rebuilt transactionally for each slice before the session advances its committed state.
+- Concurrent slice advancement is rejected. Invalid time bounds and mismatched epochs do not mutate the session. The one-shot `executeMissionConfiguration` API now delegates to the same session path.
+- Six-DOF restart compatibility binds the full physical configuration, including initial state, vehicle mass/inertia, environment kinematics, engine, gravity, aerodynamic parameters, force application points and optional attitude-controller settings, in addition to the integrator's existing settings fingerprint.
+- This is simulation-time boundary control only: a running slice cannot be interrupted, the session is single-owner and in-process, and the checkpoint is not durable across process restart.
+
 ### Remaining Phase 6 work
 
 - complete mission authoring and interactive execution in a supported host, including pause/resume and inspection of sampled telemetry;

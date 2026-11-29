@@ -239,3 +239,32 @@ Call evaluatePointStreamExhaustAngularMomentumFlux from vehicle-models for one e
 The evaluator forms r = p_exit - R and rDot = pDot_exit - RDot, then v_rel,O = omega x r + rDot + u_exit/nozzle and Phi_H,out = mdot_out (r x v_rel,O). For a body-fixed nozzle, pDot_exit is explicitly zero; the moving-centre contribution is still -RDot. For a gimballed or otherwise moving nozzle, provide its actual centroid rate rather than assuming it is fixed. Missing rates are not defaulted.
 
 The result is the outward angular-momentum flux vector in N·m, not a physical external torque or a complete rotational-dynamics derivative. The model assumes a single point stream at the mass-flow centroid. Do not use it as a substitute for integrating a non-uniform exit-plane profile, swirl, pressure moments, inlet flux, internal fluid angular momentum, or the non-inertial transport terms of a translating/rotating control volume. Do not couple it to six-DOF propagation until the complete open-system angular-momentum balance has been derived and independently validated.
+
+
+## In-process six-DOF mission pause and resume
+
+Create a validated session and advance it in explicit simulation-time slices:
+
+```ts
+import {
+  createMissionExecutionSession,
+} from "rocket-simulator-foundation/application";
+
+const session = await createMissionExecutionSession(missionDocument);
+if (!session.ok) {
+  throw new Error(session.error.message);
+}
+
+const firstSlice = await session.value.advanceUntil(pauseAt);
+if (!firstSlice.ok) {
+  throw new Error(firstSlice.error.message);
+}
+if (firstSlice.value.status === "paused") {
+  // Inspect the committed telemetry archive. Keep the session alive while paused.
+  const nextSlice = await session.value.advanceUntil(resumeUntil);
+}
+```
+
+Each `advanceUntil` call runs from the last accepted Dormand–Prince checkpoint to the requested instant, or stops earlier at a terminal ground-impact/propellant-depletion event. A paused result contains the committed flight state and telemetry archive. Resume appends only accepted endpoints after the checkpoint, so the boundary frame is not duplicated. The one-shot `executeMissionConfiguration` API uses this same session path.
+
+The session is in-process and single-owner. Concurrent advancement is rejected. A running slice cannot be interrupted; the host pauses between calls by not requesting another slice. Keep the same session instance to resume. The checkpoint is not a durable restart artifact and does not survive process termination. The six-DOF checkpoint is bound to the complete physical configuration and normalized solver settings; changed model parameters or tolerances fail closed.

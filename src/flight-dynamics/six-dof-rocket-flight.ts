@@ -1,4 +1,4 @@
-import { err, ok, si } from "../foundation/index.js";
+import { compareTimeInstants, err, ok, si } from "../foundation/index.js";
 import { evaluateAttitudeRegulationController } from "../guidance-control/index.js";
 import type { AttitudeRegulationControllerTarget } from "../guidance-control/index.js";
 import type {
@@ -35,8 +35,10 @@ import {
 import type { RocketEngineDefinition } from "../physics-models/index.js";
 import {
   integrateDormandPrince54,
+  resumeDormandPrince54,
 } from "../numerical-integration/index.js";
 import type {
+  DormandPrince54Checkpoint,
   DormandPrince54Result,
   DormandPrince54Settings,
   Float64DerivativeSystem,
@@ -111,6 +113,8 @@ export interface SixDofRocketFlightProblem {
   readonly endAt: TimeInstant;
   /** Opt in to retaining the actual accepted ODE states for application telemetry. */
   readonly recordAcceptedStates?: boolean;
+  /** Resume from an accepted Dormand–Prince checkpoint for the same complete physical configuration. */
+  readonly checkpoint?: DormandPrince54Checkpoint;
 }
 
 export interface SixDofRocketFlightRun {
@@ -179,6 +183,153 @@ function quaternionDerivative(
     0.5 * (q.w * omega.z + q.x * omega.y - q.y * omega.x),
     -0.5 * (q.x * omega.x + q.y * omega.y + q.z * omega.z),
   ]);
+}
+
+
+function sixDofConfigurationVersion(
+  configuration: SixDofRocketFlightConfiguration,
+): Result<string, DomainError> {
+  const controller = configuration.attitudeRegulationController;
+  const controllerValues = controller === undefined
+    ? null
+    : [
+      [
+        controller.desiredAttitudeBodyToInertial.x,
+        controller.desiredAttitudeBodyToInertial.y,
+        controller.desiredAttitudeBodyToInertial.z,
+        controller.desiredAttitudeBodyToInertial.w,
+      ],
+      [
+        controller.settings.proportionalGainPerSecondSquared.x,
+        controller.settings.proportionalGainPerSecondSquared.y,
+        controller.settings.proportionalGainPerSecondSquared.z,
+      ],
+      [
+        controller.settings.derivativeGainPerSecond.x,
+        controller.settings.derivativeGainPerSecond.y,
+        controller.settings.derivativeGainPerSecond.z,
+      ],
+      [
+        Number(controller.settings.maximumMomentBody.x),
+        Number(controller.settings.maximumMomentBody.y),
+        Number(controller.settings.maximumMomentBody.z),
+      ],
+    ];
+  const values = [
+    "six-dof-configuration-v2",
+    configuration.id,
+    configuration.version,
+    configuration.vehicleId,
+    configuration.primaryBody,
+    configuration.inertialFrame,
+    Number(configuration.referenceRadius),
+    Number(configuration.dryMass),
+    Number(configuration.payloadMass),
+    Number(configuration.initialPropellantMass),
+    [
+      Number(configuration.initialPositionInertial.x),
+      Number(configuration.initialPositionInertial.y),
+      Number(configuration.initialPositionInertial.z),
+    ],
+    [
+      Number(configuration.initialVelocityInertial.x),
+      Number(configuration.initialVelocityInertial.y),
+      Number(configuration.initialVelocityInertial.z),
+    ],
+    [
+      configuration.initialAttitudeBodyToInertial.x,
+      configuration.initialAttitudeBodyToInertial.y,
+      configuration.initialAttitudeBodyToInertial.z,
+      configuration.initialAttitudeBodyToInertial.w,
+    ],
+    [
+      Number(configuration.initialAngularVelocityBody.x),
+      Number(configuration.initialAngularVelocityBody.y),
+      Number(configuration.initialAngularVelocityBody.z),
+    ],
+    [
+      Number(configuration.inertiaTensorBody.m11),
+      Number(configuration.inertiaTensorBody.m12),
+      Number(configuration.inertiaTensorBody.m13),
+      Number(configuration.inertiaTensorBody.m21),
+      Number(configuration.inertiaTensorBody.m22),
+      Number(configuration.inertiaTensorBody.m23),
+      Number(configuration.inertiaTensorBody.m31),
+      Number(configuration.inertiaTensorBody.m32),
+      Number(configuration.inertiaTensorBody.m33),
+    ],
+    [
+      Number(configuration.atmosphereAngularVelocityInertial.x),
+      Number(configuration.atmosphereAngularVelocityInertial.y),
+      Number(configuration.atmosphereAngularVelocityInertial.z),
+    ],
+    [
+      Number(configuration.windVelocityInertial.x),
+      Number(configuration.windVelocityInertial.y),
+      Number(configuration.windVelocityInertial.z),
+    ],
+    [
+      configuration.engine.id,
+      configuration.engine.version,
+      Number(configuration.engine.massFlowRate),
+      Number(configuration.engine.exhaustVelocity),
+      Number(configuration.engine.nozzleExitArea),
+      Number(configuration.engine.nozzleExitPressure),
+    ],
+    [
+      configuration.gravity.id,
+      configuration.gravity.version,
+      configuration.gravity.primaryBody,
+      Number(configuration.gravity.gravitationalParameter),
+      Number(configuration.gravity.minimumRadius),
+    ],
+    [
+      Number(configuration.thrustDirectionBody.x),
+      Number(configuration.thrustDirectionBody.y),
+      Number(configuration.thrustDirectionBody.z),
+    ],
+    [
+      Number(configuration.engineMountPositionBody.x),
+      Number(configuration.engineMountPositionBody.y),
+      Number(configuration.engineMountPositionBody.z),
+    ],
+    configuration.throttle,
+    configuration.referenceArea,
+    configuration.dragCoefficient,
+    configuration.liftCoefficient,
+    [
+      Number(configuration.liftNormalDirectionBody.x),
+      Number(configuration.liftNormalDirectionBody.y),
+      Number(configuration.liftNormalDirectionBody.z),
+    ],
+    [
+      Number(configuration.aerodynamicCenterOfPressureBody.x),
+      Number(configuration.aerodynamicCenterOfPressureBody.y),
+      Number(configuration.aerodynamicCenterOfPressureBody.z),
+    ],
+    [
+      Number(configuration.controlMomentBody.x),
+      Number(configuration.controlMomentBody.y),
+      Number(configuration.controlMomentBody.z),
+    ],
+    "atmosphere:COESA-1976",
+    "inertia:constant-body-tensor-v1",
+    controllerValues,
+  ];
+  try {
+    const serialized = JSON.stringify(values);
+    if (typeof serialized !== "string") {
+      return err(invalid("Six-DOF configuration could not be serialized for restart compatibility."));
+    }
+    return ok(serialized);
+  } catch (cause) {
+    return err(Object.freeze({
+      name: "DomainError",
+      code: "validation.failed",
+      message: "Six-DOF configuration could not be inspected for restart compatibility.",
+      cause,
+    }));
+  }
 }
 
 /**
@@ -265,18 +416,11 @@ export async function simulateSixDofRocketFlight(
     return err(invalid("Initial wet mass must remain finite and positive."));
   }
 
+  const configurationVersion = sixDofConfigurationVersion(c);
+  if (!configurationVersion.ok) return configurationVersion;
   const system: Float64DerivativeSystem = Object.freeze({
     id: String(c.id) + ":six-dof",
-    version: [
-      c.version,
-      "gravity:" + c.gravity.id + "@" + c.gravity.version,
-      "engine:" + c.engine.id + "@" + c.engine.version,
-      "inertia:constant-body-tensor-v1",
-      "atmosphere:COESA-1976",
-      c.attitudeRegulationController
-        ? "attitude-regulator:quaternion-computed-torque-pd-v1"
-        : "attitude-regulator:none",
-    ].join("|"),
+    version: "six-dof-configuration-v2:" + configurationVersion.value,
     evaluate(at: TimeInstant, state: readonly number[]) {
       if (state.length !== SIX_DOF_ROCKET_STATE_INDEX.dimension || !state.every(Number.isFinite)) {
         return err(invalid("Six-DOF state must contain fourteen finite components.", "simulation.invalid-state"));
@@ -484,20 +628,35 @@ export async function simulateSixDofRocketFlight(
   ]);
 
   const q0 = normalizedInitialAttitude.value;
-  const integration = await integrateDormandPrince54({
-    initialState: Object.freeze([
-      c.initialPositionInertial.x, c.initialPositionInertial.y, c.initialPositionInertial.z,
-      c.initialVelocityInertial.x, c.initialVelocityInertial.y, c.initialVelocityInertial.z,
-      q0.x, q0.y, q0.z, q0.w,
-      c.initialAngularVelocityBody.x, c.initialAngularVelocityBody.y, c.initialAngularVelocityBody.z,
-      Number(c.initialPropellantMass),
-    ]),
-    startAt: problem.startAt,
-    endAt: problem.endAt,
-    system,
-    events,
-    ...(problem.recordAcceptedStates === undefined ? {} : { recordAcceptedStates: problem.recordAcceptedStates }),
-  }, settings);
+  const initialState = Object.freeze([
+    c.initialPositionInertial.x, c.initialPositionInertial.y, c.initialPositionInertial.z,
+    c.initialVelocityInertial.x, c.initialVelocityInertial.y, c.initialVelocityInertial.z,
+    q0.x, q0.y, q0.z, q0.w,
+    c.initialAngularVelocityBody.x, c.initialAngularVelocityBody.y, c.initialAngularVelocityBody.z,
+    Number(c.initialPropellantMass),
+  ]);
+  if (problem.checkpoint !== undefined) {
+    const checkpointStart = compareTimeInstants(problem.checkpoint.at, problem.startAt);
+    if (!checkpointStart.ok || checkpointStart.value !== 0) {
+      return err(invalid("Six-DOF restart start instant must exactly match the checkpoint instant."));
+    }
+  }
+  const integration = problem.checkpoint === undefined
+    ? await integrateDormandPrince54({
+      initialState,
+      startAt: problem.startAt,
+      endAt: problem.endAt,
+      system,
+      events,
+      ...(problem.recordAcceptedStates === undefined ? {} : { recordAcceptedStates: problem.recordAcceptedStates }),
+    }, settings)
+    : await resumeDormandPrince54({
+      checkpoint: problem.checkpoint,
+      endAt: problem.endAt,
+      system,
+      events,
+      ...(problem.recordAcceptedStates === undefined ? {} : { recordAcceptedStates: problem.recordAcceptedStates }),
+    }, settings);
   if (!integration.ok) return integration;
 
   const finalState = integration.value.finalState;

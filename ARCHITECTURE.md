@@ -229,3 +229,12 @@ Let p_exit be the nozzle-centroid position in the fixed body datum, R the instan
 This is the single-outlet form of the angular-momentum flux term in the Reynolds transport theorem. Frank M. White, Fluid Mechanics, 4th ed., Section 3.5, Eqs. 3.51–3.56 (pp. 158–159), derives H_O = integral(r x V) dm and the one-dimensional surface flux as the sum of (r x V)_out mdot_out minus the corresponding inlet terms. The implementation uses one point stream at the mass-flow centroid; it does not integrate a finite nozzle-exit profile.
 
 The function returns the outward flux only. It is not a torque, does not by itself provide the vehicle angular-acceleration equation, and must not be inserted directly into the current six-DOF solver. A translating/rotating control volume also requires the appropriate origin-acceleration and transport terms; finite-area velocity/swirl distributions, pressure moments, inlets, and angular momentum stored in internal propellant/nozzle flow are outside this model. No claim of jet-damping accuracy or vehicle-specific exhaust-flow validity is made. The existing six-DOF model remains constant-inertia and unchanged.
+
+
+## Six-DOF application execution sessions
+
+The application layer exposes `createMissionExecutionSession` for the asynchronous single-burn mission use case. A host advances the session to explicit simulation-time boundaries with `advanceUntil`; each successful slice commits the solver checkpoint and appends only newly accepted states to the telemetry archive. The checkpoint state at a slice boundary is not duplicated when the next slice resumes. The one-shot `executeMissionConfiguration` API uses the same session path and advances directly to the configured mission end.
+
+Session state is private to one in-process session and has a single-owner contract. A concurrent `advanceUntil` call is rejected. A slice is not interruptible while its solver call is in progress; a host pauses by not requesting another slice. This is simulation-time boundary control, not a wall-clock scheduler, cancellation API or durable process-restart checkpoint.
+
+The six-DOF derivative-system version now binds every physical configuration input used by the model, including initial state, mass/inertia, atmosphere kinematics, engine, gravity, aerodynamic coefficients, force application points and optional attitude-regulator settings. A restart checkpoint with changed model parameters or solver settings is rejected before propagation. Numerical equations and physical assumptions are unchanged.

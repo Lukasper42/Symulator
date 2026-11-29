@@ -7,5 +7,13 @@ export type {
   TelemetryFrameFactory,
   VisualizationFrameFactory,
 } from "./contracts.js";
-export { executeMissionConfiguration } from "./mission-execution.js";
-export type { MissionExecutionResult } from "./mission-execution.js";
+export {
+  createMissionExecutionSession,
+  executeMissionConfiguration,
+} from "./mission-execution.js";
+export type {
+  MissionExecutionPausedProgress,
+  MissionExecutionProgress,
+  MissionExecutionResult,
+  MissionExecutionSession,
+} from "./mission-execution.js";

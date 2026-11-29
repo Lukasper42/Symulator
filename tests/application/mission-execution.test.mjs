@@ -7,7 +7,10 @@ import test from "node:test";
 import { loadMissionResultFile } from "../../scripts/mission-result-store.mjs";
 import { missionDocument } from "../fixtures/mission-document.mjs";
 
-import { executeMissionConfiguration } from "../../dist/application/index.js";
+import {
+  createMissionExecutionSession,
+  executeMissionConfiguration,
+} from "../../dist/application/index.js";
 import { restoreTelemetryArchive } from "../../dist/telemetry/index.js";
 import { projectTelemetryArchive } from "../../dist/visualization-3d/index.js";
 
@@ -177,4 +180,123 @@ test("headless CLI writes an atomic versioned result that can be restored and in
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+
+function missionInstant(document, elapsed) {
+  return Object.freeze({
+    epoch: Object.freeze({ ...document.body.simulation.epoch }),
+    elapsed,
+  });
+}
+
+test("six-DOF application sessions pause at a requested simulation instant and resume without duplicate telemetry", async () => {
+  const document = missionDocument();
+  const session = await createMissionExecutionSession(document);
+  assert.equal(session.ok, true, session.ok ? undefined : session.error.message);
+
+  const paused = await session.value.advanceUntil(missionInstant(document, 5));
+  assert.equal(paused.ok, true, paused.ok ? undefined : paused.error.message);
+  assert.equal(paused.value.status, "paused");
+  assert.equal(paused.value.at.elapsed, 5);
+  assert.equal(
+    paused.value.telemetryArchive.frames.length,
+    paused.value.flight.integration.statistics.acceptedSteps + 1,
+  );
+  assert.equal(
+    paused.value.telemetryArchive.frames.at(-1).snapshot.state.extensions.mission.stateKind,
+    "intermediate",
+  );
+
+  const completed = await session.value.advanceUntil(missionInstant(document, 10));
+  assert.equal(completed.ok, true, completed.ok ? undefined : completed.error.message);
+  assert.equal(completed.value.status, "completed");
+  const result = completed.value.result;
+  assert.equal(
+    result.telemetryArchive.frames.length,
+    result.flight.integration.statistics.acceptedSteps + 1,
+  );
+  assert.equal(
+    result.flight.integration.acceptedStates.length,
+    result.telemetryArchive.frames.length,
+  );
+  assert.equal(
+    result.telemetryArchive.frames.at(-1).snapshot.state.extensions.mission.stateKind,
+    "final",
+  );
+  assert.deepEqual(
+    result.flight.integration.acceptedStates.at(-1).state,
+    result.flight.integration.finalState,
+  );
+  for (let index = 0; index < result.telemetryArchive.frames.length; index += 1) {
+    assert.equal(result.telemetryArchive.frames[index].snapshot.sequence, index);
+    assert.equal(
+      result.telemetryArchive.frames[index].snapshot.state.at.elapsed,
+      result.flight.integration.acceptedStates[index].at.elapsed,
+    );
+  }
+});
+
+test("identical mission slice schedules produce deterministic resumed states and telemetry", async () => {
+  async function runSlices() {
+    const document = missionDocument();
+    const session = await createMissionExecutionSession(document);
+    assert.equal(session.ok, true);
+    const first = await session.value.advanceUntil(missionInstant(document, 4));
+    assert.equal(first.ok, true);
+    assert.equal(first.value.status, "paused");
+    const second = await session.value.advanceUntil(missionInstant(document, 7));
+    assert.equal(second.ok, true);
+    assert.equal(second.value.status, "paused");
+    const final = await session.value.advanceUntil(missionInstant(document, 10));
+    assert.equal(final.ok, true);
+    assert.equal(final.value.status, "completed");
+    return final.value.result;
+  }
+
+  const first = await runSlices();
+  const second = await runSlices();
+  assert.deepEqual(first.flight.integration.finalState, second.flight.integration.finalState);
+  assert.deepEqual(first.flight.integration.acceptedStates, second.flight.integration.acceptedStates);
+  assert.deepEqual(first.telemetryArchive, second.telemetryArchive);
+  assert.deepEqual(first.flight.integration.statistics, second.flight.integration.statistics);
+});
+
+test("invalid slice boundaries do not advance a mission session", async () => {
+  const document = missionDocument();
+  const session = await createMissionExecutionSession(document);
+  assert.equal(session.ok, true);
+
+  const afterEnd = await session.value.advanceUntil(missionInstant(document, 11));
+  assert.equal(afterEnd.ok, false);
+  assert.equal(afterEnd.error.code, "simulation.invalid-time");
+
+  const otherEpoch = await session.value.advanceUntil({
+    epoch: { iso8601: "2025-01-01T00:00:00Z", standard: "UTC" },
+    elapsed: 5,
+  });
+  assert.equal(otherEpoch.ok, false);
+
+  const valid = await session.value.advanceUntil(missionInstant(document, 5));
+  assert.equal(valid.ok, true);
+  assert.equal(valid.value.status, "paused");
+  assert.equal(valid.value.at.elapsed, 5);
+});
+
+test("concurrent mission slice advancement is rejected without corrupting the committed session", async () => {
+  const document = missionDocument();
+  const session = await createMissionExecutionSession(document);
+  assert.equal(session.ok, true);
+
+  const firstPromise = session.value.advanceUntil(missionInstant(document, 5));
+  const concurrent = await session.value.advanceUntil(missionInstant(document, 10));
+  assert.equal(concurrent.ok, false);
+  assert.equal(concurrent.error.code, "simulation.invalid-state");
+
+  const first = await firstPromise;
+  assert.equal(first.ok, true);
+  assert.equal(first.value.status, "paused");
+  const resumed = await session.value.advanceUntil(missionInstant(document, 10));
+  assert.equal(resumed.ok, true);
+  assert.equal(resumed.value.status, "completed");
 });

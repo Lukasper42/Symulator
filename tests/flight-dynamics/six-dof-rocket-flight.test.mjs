@@ -309,3 +309,41 @@ test("six-DOF model rejects a non-positive-definite inertia tensor", async () =>
   assert.equal(result.ok, false);
   assert.equal(result.error.code, "validation.failed");
 });
+
+
+test("six-DOF restart resumes from the accepted checkpoint and rejects changed physical parameters", async () => {
+  const base = problem({
+    endAt: Object.freeze({ epoch, elapsed: si.seconds(0.2) }),
+  });
+  const partial = value(await simulateSixDofRocketFlight(base, settings()));
+  assert.equal(partial.integration.status, "completed");
+  assert.equal(partial.integration.checkpoint.at.elapsed, 0.2);
+
+  const resumedProblem = problem({
+    startAt: partial.integration.checkpoint.at,
+    endAt: Object.freeze({ epoch, elapsed: si.seconds(0.5) }),
+    checkpoint: partial.integration.checkpoint,
+  });
+  const resumed = value(await simulateSixDofRocketFlight(resumedProblem, settings()));
+  assert.equal(resumed.integration.status, "completed");
+  assert.ok(resumed.integration.acceptedStates.length > 1);
+  assert.deepEqual(
+    resumed.integration.acceptedStates[0].state,
+    partial.integration.checkpoint.state,
+  );
+  assert.equal(
+    resumed.integration.acceptedStates[0].at.elapsed,
+    partial.integration.checkpoint.at.elapsed,
+  );
+
+  const changedConfiguration = {
+    ...resumedProblem,
+    configuration: {
+      ...resumedProblem.configuration,
+      throttle: 0.5,
+    },
+  };
+  const rejected = await simulateSixDofRocketFlight(changedConfiguration, settings());
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.error.code, "integration.failed");
+});
