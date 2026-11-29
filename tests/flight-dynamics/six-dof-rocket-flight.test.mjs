@@ -314,6 +314,7 @@ test("six-DOF model rejects a non-positive-definite inertia tensor", async () =>
 test("six-DOF restart resumes from the accepted checkpoint and rejects changed physical parameters", async () => {
   const base = problem({
     endAt: Object.freeze({ epoch, elapsed: si.seconds(0.2) }),
+    recordAcceptedStates: true,
   });
   const partial = value(await simulateSixDofRocketFlight(base, settings()));
   assert.equal(partial.integration.status, "completed");
@@ -322,6 +323,7 @@ test("six-DOF restart resumes from the accepted checkpoint and rejects changed p
   const resumedProblem = problem({
     startAt: partial.integration.checkpoint.at,
     endAt: Object.freeze({ epoch, elapsed: si.seconds(0.5) }),
+    recordAcceptedStates: true,
     checkpoint: partial.integration.checkpoint,
   });
   const resumed = value(await simulateSixDofRocketFlight(resumedProblem, settings()));
