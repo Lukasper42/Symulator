@@ -670,9 +670,11 @@ export async function executeMissionPlan(
   if (!started.ok) return started;
 
   let progress = await resumeMissionPlan(runtime, plan, started.value);
-  while (progress.ok && progress.value.status === "paused") {
+  while (true) {
+    if (!progress.ok) return progress;
+    if (progress.value.status !== "paused") {
+      return ok(progress.value.outcome);
+    }
     progress = await resumeMissionPlan(runtime, plan, progress.value.checkpoint);
   }
-  if (!progress.ok) return progress;
-  return ok(progress.value.outcome);
 }
