@@ -178,8 +178,9 @@ test("rejects cross-product and mass-flow multiplication overflow", () => {
   }
 
   const fluxOverflow = evaluatePointStreamExhaustAngularMomentumFlux(request({
+    nozzleExitPositionBodyReference: vector([0, 0.5, 0], si.meters),
     exhaustVelocityRelativeToNozzleBody: vector([0, 0, -1e308], si.metersPerSecond),
-    outgoingMassFlowRate: si.kilogramsPerSecond(2),
+    outgoingMassFlowRate: si.kilogramsPerSecond(4),
   }));
   assert.equal(fluxOverflow.ok, false);
   if (!fluxOverflow.ok) assert.equal(fluxOverflow.error.code, "validation.failed");
