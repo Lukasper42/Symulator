@@ -99,6 +99,31 @@ export interface MissionExecutionOutcome {
   readonly failure?: DomainError;
 }
 
+
+/**
+ * In-process checkpoint at a committed mission phase boundary.
+ *
+ * The run object is the exact immutable object returned by the owning
+ * DeterministicSimulationRuntime. Keep the same runtime and checkpoint object
+ * in memory; this is not a process-restart or serialized restore format.
+ */
+export interface MissionExecutionCheckpoint {
+  readonly schemaVersion: "symulator-mission-checkpoint-v1";
+  readonly missionId: string;
+  readonly missionVersion: string;
+  readonly manifestFingerprint: string;
+  /** Index of the next phase to execute. */
+  readonly nextPhaseIndex: number;
+  /** Initial snapshot followed by every committed phase-boundary snapshot. */
+  readonly snapshots: readonly SimulationSnapshot[];
+  readonly run: SimulationRun;
+}
+
+export type MissionExecutionProgress =
+  | { readonly status: "paused"; readonly checkpoint: MissionExecutionCheckpoint }
+  | { readonly status: "completed"; readonly outcome: MissionExecutionOutcome }
+  | { readonly status: "failed"; readonly outcome: MissionExecutionOutcome };
+
 export interface MissionExecutor {
   execute(
     runtime: DeterministicSimulationRuntime,

@@ -46,7 +46,7 @@ The diagram expresses allowed dependency direction, not runtime behavior. It doe
 | `orbital-mechanics` | Orbit-state and gravitational-model contracts | `foundation`, `mathematics`, `coordinate-systems` |
 | `simulation-core` | Scenario, model, event, immutable snapshot, run lifecycle, and deterministic orchestration runtime | `foundation`, `vehicle-models`; runtime implementations remain independent of application and adapter modules |
 | `telemetry` | Immutable sample/frame contracts, append-only in-memory recording, archive restore/replay and channel queries | `foundation`, `mathematics`, read-only core snapshots |
-| `mission-analysis` | Validated mission phases, boundary event scheduling, provenance manifests and replay evidence | `foundation`, `simulation-core` |
+| `mission-analysis` | Validated mission phases, boundary event scheduling, in-process phase checkpoints, provenance manifests and replay evidence | `foundation`, `simulation-core` |
 | `mission-design` | Pre-flight analytical transfer design and explicit delta-v/time trade outputs | `foundation` |
 | `trajectory-analysis` | Frame/epoch-checked trajectory summaries and time-aligned run comparison | `foundation`, `mathematics` |
 | `visualization-3d` | Renderer-agnostic scene/frame/data-adapter contracts | `foundation`, `mathematics`, `coordinate-systems`, telemetry/view contracts; never a concrete renderer |
@@ -92,6 +92,12 @@ The handoff is deterministic and stateless. It does not convert time standards, 
 The telemetry module is an outer read-only consumer of immutable simulation snapshots. Its in-memory recorder validates simulation/scenario identity, contiguous snapshot sequence, non-decreasing run time, exact equality between each sample instant and its snapshot instant, unique channel IDs per frame, finite numeric values and explicit SI unit labels. Archives carry a schema version and can be restored or replayed sequentially into any supplied telemetry sink. The recorder does not choose a file format, database, clock, transport or persistence provider.
 
 The trajectory-analysis module consumes caller-sampled position/velocity vectors. The caller must identify the primary body, inertial frame and spherical reference radius; positions are relative to the primary-body centre and all samples must share one explicit epoch/time standard and be strictly time ordered. Altitude is computed as radius minus the supplied reference radius. Path length is a sampled polyline estimate. Run comparison uses linear interpolation on the union of sample times within the common interval; it is a diagnostic metric and not a dense-output ODE interpolant, uncertainty estimator or flight-data validation method.
+
+## Mission phase-session boundary
+
+`mission-analysis` exposes `beginMissionPlan` and `resumeMissionPlan` for explicit phase-boundary execution. Beginning a plan creates the deterministic runtime run and an immutable checkpoint at phase index zero. Each resume validates the mission/manifest fingerprint, exact committed snapshot prefix, event history, model/kernel metadata and current runtime run before scheduling or advancing exactly one phase. A successful non-final phase returns the next checkpoint; the caller pauses by retaining it and resumes by passing it back. `executeMissionPlan` is the one-shot convenience wrapper over the same state machine.
+
+Checkpoint schema v1 is deliberately **in-process only**: it retains the exact immutable run object returned by the owning runtime, and resume rejects a stale checkpoint or a checkpoint presented to another runtime instance. The caller must serialize access to that run and must not mutate it outside the mission session. This is not a process-restart or durable restore format. The runtime's private scenario/model registry and complete pending-event payloads are not exported. Durable restore requires a separate kernel checkpoint/import contract and compatible model implementations; it is not inferred from the public snapshot alone.
 
 ## Mission-design circular Hohmann reference boundary
 

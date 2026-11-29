@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { err, identifier, ok, si } from "../../dist/foundation/index.js";
-import { executeMissionPlan, compareReplayEvidence } from "../../dist/mission-analysis/index.js";
+import {
+  beginMissionPlan,
+  executeMissionPlan,
+  resumeMissionPlan,
+  compareReplayEvidence,
+} from "../../dist/mission-analysis/index.js";
 import { createDeterministicSimulationRuntime } from "../../dist/simulation-core/index.js";
 
 const epoch = Object.freeze({ iso8601: "2026-01-01T00:00:00Z", standard: "UTC" });
@@ -293,4 +298,142 @@ test("accepts large mission intervals when every phase boundary remains represen
   assert.equal(result.value.status, "completed");
   assert.equal(result.value.snapshots[1].state.at.elapsed, 1e16);
   assert.equal(result.value.run.snapshot.state.at.elapsed, targetElapsed);
+});
+
+test("pauses at committed phase boundaries and resumes with identical replay evidence", async () => {
+  const simulationRuntime = runtime();
+  const started = await beginMissionPlan(simulationRuntime, plan());
+  assert.equal(started.ok, true);
+  assert.equal(started.value.nextPhaseIndex, 0);
+  assert.equal(started.value.run.status, "created");
+  assert.equal(started.value.snapshots.length, 1);
+
+  const firstPhase = await resumeMissionPlan(simulationRuntime, plan(), started.value);
+  assert.equal(firstPhase.ok, true);
+  assert.equal(firstPhase.value.status, "paused");
+  assert.equal(firstPhase.value.checkpoint.nextPhaseIndex, 1);
+  assert.equal(firstPhase.value.checkpoint.run.status, "running");
+  assert.equal(firstPhase.value.checkpoint.run.snapshot.state.at.elapsed, 0.4);
+  assert.deepEqual(firstPhase.value.checkpoint.run.metadata.processedEventIds, ["cutoff-01"]);
+  assert.equal(firstPhase.value.checkpoint.snapshots.length, 2);
+
+  const staleResume = await resumeMissionPlan(simulationRuntime, plan(), started.value);
+  assert.equal(staleResume.ok, false);
+  assert.equal(staleResume.error.code, "simulation.invalid-state");
+
+  const completed = await resumeMissionPlan(
+    simulationRuntime,
+    plan(),
+    firstPhase.value.checkpoint,
+  );
+  assert.equal(completed.ok, true);
+  assert.equal(completed.value.status, "completed");
+  assert.equal(completed.value.outcome.run.status, "completed");
+  assert.equal(completed.value.outcome.snapshots.length, 3);
+
+  const uninterrupted = await executeMissionPlan(runtime(), plan());
+  assert.equal(uninterrupted.ok, true);
+  assert.equal(
+    compareReplayEvidence(completed.value.outcome.replayEvidence, uninterrupted.value.replayEvidence).matched,
+    true,
+  );
+});
+
+test("rejects a checkpoint from another runtime and a changed mission plan before advancing", async () => {
+  const firstRuntime = runtime();
+  const secondRuntime = runtime();
+  const first = await beginMissionPlan(firstRuntime, plan());
+  const second = await beginMissionPlan(secondRuntime, plan());
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+
+  const changedPlan = await resumeMissionPlan(
+    firstRuntime,
+    plan({ missionVersion: "2.0.0" }),
+    first.value,
+  );
+  assert.equal(changedPlan.ok, false);
+  assert.equal(changedPlan.error.code, "simulation.invalid-state");
+
+  const wrongRuntime = await resumeMissionPlan(secondRuntime, plan(), first.value);
+  assert.equal(wrongRuntime.ok, false);
+  assert.equal(wrongRuntime.error.code, "simulation.invalid-state");
+
+  const untouched = await secondRuntime.getRun(second.value.run.id);
+  assert.equal(untouched.ok, true);
+  assert.equal(untouched.value.status, "created");
+  assert.equal(untouched.value.metadata.advanceCount, 0);
+});
+
+test("a failed phase returns a terminal outcome with the last committed checkpoint prefix", async () => {
+  const simulationRuntime = runtime({ failEvent: "engine-cutoff" });
+  const started = await beginMissionPlan(simulationRuntime, plan());
+  assert.equal(started.ok, true);
+
+  const failed = await resumeMissionPlan(simulationRuntime, plan(), started.value);
+  assert.equal(failed.ok, true);
+  assert.equal(failed.value.status, "failed");
+  assert.equal(failed.value.outcome.status, "failed");
+  assert.equal(failed.value.outcome.run.status, "failed");
+  assert.equal(failed.value.outcome.failedPhaseIndex, 0);
+  assert.equal(failed.value.outcome.failure.code, "simulation.model-failed");
+  assert.equal(failed.value.outcome.snapshots.length, 1);
+  assert.equal(failed.value.outcome.run.snapshot.sequence, 0);
+
+  const retry = await resumeMissionPlan(simulationRuntime, plan(), started.value);
+  assert.equal(retry.ok, false);
+  assert.equal(retry.error.code, "simulation.invalid-state");
+});
+
+test("rejects a checkpoint after out-of-band runtime advancement without scheduling mission events", async () => {
+  const simulationRuntime = runtime();
+  const started = await beginMissionPlan(simulationRuntime, plan());
+  assert.equal(started.ok, true);
+
+  const advanced = await simulationRuntime.advance({
+    runId: started.value.run.id,
+    duration: si.seconds(0.1),
+  });
+  assert.equal(advanced.ok, true);
+
+  const resumed = await resumeMissionPlan(simulationRuntime, plan(), started.value);
+  assert.equal(resumed.ok, false);
+  assert.equal(resumed.error.code, "simulation.invalid-state");
+
+  const current = await simulationRuntime.getRun(started.value.run.id);
+  assert.equal(current.ok, true);
+  assert.deepEqual(current.value.metadata.processedEventIds, []);
+  assert.deepEqual(current.value.metadata.pendingEventIds, []);
+  assert.equal(current.value.snapshot.state.at.elapsed, 0.1);
+});
+
+test("cancels a phase when event scheduling fails after a partial queue update", async () => {
+  const simulationRuntime = runtime();
+  const invalidHandlerPlan = plan({
+    phases: [
+      {
+        id: "powered",
+        name: "Powered ascent",
+        kind: "powered-flight",
+        duration: si.seconds(0.4),
+        eventsAtEnd: [
+          { id: "cutoff-01", type: "engine-cutoff" },
+          { id: "unknown-02", type: "unregistered-event" },
+        ],
+      },
+      { id: "coast", name: "Coast", kind: "coast", duration: si.seconds(0.6) },
+    ],
+  });
+  const started = await beginMissionPlan(simulationRuntime, invalidHandlerPlan);
+  assert.equal(started.ok, true);
+
+  const failed = await resumeMissionPlan(simulationRuntime, invalidHandlerPlan, started.value);
+  assert.equal(failed.ok, true);
+  assert.equal(failed.value.status, "failed");
+  assert.equal(failed.value.outcome.run.status, "cancelled");
+  assert.equal(failed.value.outcome.failedPhaseIndex, 0);
+  assert.equal(failed.value.outcome.failedEventId, "unknown-02");
+  assert.equal(failed.value.outcome.run.snapshot.sequence, 0);
+  assert.deepEqual(failed.value.outcome.run.metadata.pendingEventIds, ["cutoff-01"]);
+  assert.equal(failed.value.outcome.snapshots.length, 1);
 });

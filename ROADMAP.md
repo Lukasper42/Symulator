@@ -1,6 +1,6 @@
 # Roadmap
 
-This roadmap is a sequencing guide, not a claim that every listed capability already exists. Phases 1–5 are implemented and CI-verified for their explicitly documented supported scopes. Phase 6 has host-independent orchestration, a headless single-burn execution path, renderer-neutral pose projection, versioned local mission-result save/reload and a revisioned local mission-configuration repository; concrete UI, renderer, pause/resume and database/cloud persistence remain subsequent work.
+This roadmap is a sequencing guide, not a claim that every listed capability already exists. Phases 1–5 are implemented and CI-verified for their explicitly documented supported scopes. Phase 6 has host-independent orchestration, a headless single-burn execution path, renderer-neutral pose projection, versioned local mission-result save/reload and a revisioned local mission-configuration repository. The deterministic mission-plan runner now supports in-process phase-boundary checkpoints; interactive six-DOF pause/resume, concrete UI, renderer and database/cloud persistence remain subsequent work.
 
 ## Phase 0 — Foundation (complete)
 
@@ -193,6 +193,12 @@ Exit condition: mission inputs, solver/model/data provenance, phase-boundary eve
 - Creation uses atomic hard-link publication. Replacement uses an exclusive per-document lock, a synchronized same-directory temporary file and atomic rename. Concurrent repository writers cannot silently overwrite one another; stale revisions and existing locks fail closed. Stale locks are not reclaimed automatically.
 - Added npm run mission-config with create/show/export/replace commands and tests for validation, integrity failure, no-overwrite creation, revision conflicts, concurrent replacement and the CLI round trip.
 - The mission document remains schema v1 and is preserved as the original JSON. The repository envelope is independently versioned; unsupported versions fail closed and no migration is implied.
+
+### Implemented fifth increment — in-process deterministic mission phase sessions
+
+- Added `beginMissionPlan` and `resumeMissionPlan` for one-phase-at-a-time execution with immutable phase-boundary checkpoints. The existing `executeMissionPlan` API is retained as a one-shot wrapper over the same state machine.
+- Checkpoints bind mission identity/version, replay-manifest fingerprint, kernel/model metadata, the exact committed snapshot prefix, phase index and processed event IDs. Resume rejects stale checkpoints and checkpoints from another in-memory runtime before scheduling or advancing.
+- Scope is intentionally in-process and single-owner. This does not persist the deterministic runtime's private scenario/model registry or event payload queue, and it does not yet pause/resume the separate six-DOF application mission use case or survive process restart.
 
 ### Remaining Phase 6 work
 
