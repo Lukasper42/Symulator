@@ -193,3 +193,43 @@ test("derived Float64 overflow is reported instead of returning a non-finite pla
   assert.equal(result.ok, false);
   assert.equal(result.error.code, "validation.failed");
 });
+
+test("throwing request and provenance accessors return validation errors with the original cause", () => {
+  const primaryBodyFailure = new Error("primary body accessor failure");
+  const primaryCandidate = request();
+  Object.defineProperty(primaryCandidate, "primaryBody", {
+    configurable: true,
+    enumerable: true,
+    get() {
+      throw primaryBodyFailure;
+    },
+  });
+
+  const primaryResult = computeCircularHohmannTransfer(primaryCandidate);
+  assert.equal(primaryResult.ok, false);
+  assert.equal(primaryResult.error.code, "validation.failed");
+  assert.equal(primaryResult.error.cause, primaryBodyFailure);
+
+  const provenanceFailure = new Error("provenance version accessor failure");
+  const provenance = {};
+  Object.defineProperty(provenance, "version", {
+    enumerable: true,
+    get() {
+      throw provenanceFailure;
+    },
+  });
+
+  const provenanceResult = computeCircularHohmannTransfer(request(7_000_000, 42_164_000, {
+    gravitationalParameterSource: provenance,
+  }));
+  assert.equal(provenanceResult.ok, false);
+  assert.equal(provenanceResult.error.code, "validation.failed");
+  assert.equal(provenanceResult.error.cause, provenanceFailure);
+
+  const revoked = Proxy.revocable({}, {});
+  revoked.revoke();
+  const proxyResult = computeCircularHohmannTransfer(revoked.proxy);
+  assert.equal(proxyResult.ok, false);
+  assert.equal(proxyResult.error.code, "validation.failed");
+  assert.ok(proxyResult.error.cause instanceof TypeError);
+});

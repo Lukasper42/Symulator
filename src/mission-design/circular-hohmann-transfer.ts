@@ -79,6 +79,15 @@ function invalid(message: string): DomainError {
   return Object.freeze({ name: "DomainError", code: "validation.failed", message });
 }
 
+function propertyAccessFailure(cause: unknown): DomainError {
+  return Object.freeze({
+    name: "DomainError",
+    code: "validation.failed",
+    message: "Request and provenance properties must be readable without throwing.",
+    cause,
+  });
+}
+
 /**
  * Compute an ideal Hohmann transfer from one circular radius to another.
  *
@@ -91,16 +100,57 @@ export function computeCircularHohmannTransfer(
   request: CircularHohmannTransferRequest,
 ): Result<CircularHohmannTransfer, DomainError> {
   const candidate: unknown = request;
-  if (!isRecord(candidate)) {
-    return err(invalid("A Hohmann transfer request must be a non-null object."));
+  let captured: {
+    readonly primaryBody: CelestialBodyId;
+    readonly inertialFrame: ReferenceFrameId;
+    readonly gravitationalParameter: unknown;
+    readonly sourceRecord: Record<string, unknown> | undefined;
+    readonly sourceId: unknown;
+    readonly sourceVersion: unknown;
+    readonly sourceUri: unknown;
+    readonly initialRadius: unknown;
+    readonly targetRadius: unknown;
+  };
+
+  try {
+    if (!isRecord(candidate)) {
+      return err(invalid("A Hohmann transfer request must be a non-null object."));
+    }
+
+    const primaryBody = request.primaryBody;
+    const inertialFrame = request.inertialFrame;
+    const gravitationalParameter = candidate["gravitationalParameter"];
+    const sourceCandidate = candidate["gravitationalParameterSource"];
+    const sourceRecord = isRecord(sourceCandidate) ? sourceCandidate : undefined;
+    const initialRadius = candidate["initialCircularOrbitRadius"];
+    const targetRadius = candidate["targetCircularOrbitRadius"];
+
+    captured = {
+      primaryBody,
+      inertialFrame,
+      gravitationalParameter,
+      sourceRecord,
+      sourceId: sourceRecord?.["id"],
+      sourceVersion: sourceRecord?.["version"],
+      sourceUri: sourceRecord?.["uri"],
+      initialRadius,
+      targetRadius,
+    };
+  } catch (cause) {
+    return err(propertyAccessFailure(cause));
   }
 
-  const primaryBody = request.primaryBody;
-  const inertialFrame = request.inertialFrame;
-  const gravitationalParameter = candidate["gravitationalParameter"];
-  const sourceCandidate = candidate["gravitationalParameterSource"];
-  const initialRadius = candidate["initialCircularOrbitRadius"];
-  const targetRadius = candidate["targetCircularOrbitRadius"];
+  const {
+    primaryBody,
+    inertialFrame,
+    gravitationalParameter,
+    sourceRecord,
+    sourceId,
+    sourceVersion,
+    sourceUri,
+    initialRadius,
+    targetRadius,
+  } = captured;
 
   if (
     !isNonEmptyString(primaryBody) ||
@@ -108,7 +158,7 @@ export function computeCircularHohmannTransfer(
     typeof gravitationalParameter !== "number" ||
     !Number.isFinite(gravitationalParameter) ||
     gravitationalParameter <= 0 ||
-    !isRecord(sourceCandidate) ||
+    sourceRecord === undefined ||
     typeof initialRadius !== "number" ||
     !Number.isFinite(initialRadius) ||
     initialRadius <= 0 ||
@@ -121,9 +171,6 @@ export function computeCircularHohmannTransfer(
     ));
   }
 
-  const sourceId = sourceCandidate["id"];
-  const sourceVersion = sourceCandidate["version"];
-  const sourceUri = sourceCandidate["uri"];
   if (
     !isNonEmptyString(sourceId) ||
     !isNonEmptyString(sourceVersion) ||
