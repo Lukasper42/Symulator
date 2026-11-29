@@ -313,3 +313,60 @@ Define and test explicit create/replace concurrency semantics for persisted miss
 - The adapter requires O_NOFOLLOW, same-directory hard links, atomic same-directory rename and directory synchronization. Unsupported hosts fail closed. A process crash can leave a stale lock; automatic stale-lock reclamation is intentionally absent.
 - The repository is mission-specific local-file storage, not a database, cloud service, backup/retention system or interactive mission editor. Unknown repository schema versions fail closed; no migration is implemented because only v1 exists.
 - The next application step should design pause/resume around the existing versioned Dormand–Prince restart checkpoints and mission-level provenance. The incremental boundary must preserve accepted-state telemetry and ensure that cancellation/restart does not duplicate or omit a committed state. A concrete UI or renderer should follow only after that lifecycle contract is tested.
+
+
+## 2026-11-29 — In-process six-DOF mission execution sessions
+
+### Repository inventory and selected work
+
+- Re-fetched branch `feat/phase-1-deterministic-kernel` at HEAD `c94115e4c8f73db1bcd3c744fcd7c588a3a8741c`. PR #1 was open, unmerged, targeted `master` and GitHub reported it mergeable. The branch was 168 commits ahead and zero behind.
+- Re-read ROADMAP.md, ARCHITECTURE.md, DEVELOPMENT.md, README.md, package.json, the application mission runner, six-DOF flight model, Dormand–Prince checkpoint implementation, telemetry recorder, tests and PR review state.
+- The current Phase 6 work already included a headless single-burn runner, renderer-neutral telemetry projection, versioned mission-result persistence, revisioned mission-configuration storage, and a separate in-process phase-boundary session for the deterministic mission-plan runtime. The six-DOF application mission use case still ran only as one uninterrupted call.
+- Pre-change push CI [run 46295086218](https://github.com/Lukasper42/Symulator/actions/runs/46295086218) and PR CI [run 46295090910](https://github.com/Lukasper42/Symulator/actions/runs/46295090910) both succeeded. The PR had no submitted reviews or inline review threads. GitHub APIs expose committed refs, not an external checkout's uncommitted working tree.
+- Selected one bounded application-lifecycle increment: add resumable simulation-time slices to the six-DOF mission use case using the existing Dormand–Prince checkpoint contract. No UI scaffold, renderer dependency or physical equation change was selected.
+
+### Implemented
+
+- Added `createMissionExecutionSession(raw)` and the public `MissionExecutionSession.advanceUntil(until)` contract. The host can advance to an explicit simulation instant, inspect the committed telemetry archive, pause by withholding the next slice, and resume with the same in-process session.
+- Retained `executeMissionConfiguration(raw)` as the one-shot API, now implemented through the same session path.
+- Added optional Dormand–Prince checkpoint input to `simulateSixDofRocketFlight`; resumed runs require the requested start instant to equal the checkpoint instant and use `resumeDormandPrince54`.
+- Strengthened six-DOF checkpoint compatibility. The derivative-system version now binds the complete physical configuration used by the model: initial state, masses, inertia, atmosphere/wind kinematics, engine parameters, gravity parameters, aerodynamic coefficients and directions, force application points, control moment, and optional attitude-regulator settings. The integrator independently validates its method, system version and normalized solver-settings fingerprint.
+- The application validates that each slice's accepted-state history begins at the previous checkpoint, that the final state/time matches the solver result, and that accepted-state count equals the newly committed step count plus the shared checkpoint state.
+- The application appends only newly accepted endpoints to telemetry, preserving contiguous frame sequence and exact simulation time. A checkpoint boundary is emitted once, not duplicated on resume.
+- Telemetry publication for a slice is transactional at the application level: a fresh recorder is restored from the last committed archive, new frames are validated/published there, and the session's checkpoint/archive references are advanced only after the complete slice succeeds.
+- Concurrent advancement is rejected. Invalid epochs, backwards time and targets beyond the mission end return errors without changing the last committed session state.
+- The session is explicitly in-process, single-owner and simulation-time-sliced. An active solver slice cannot be interrupted; durable restart, wall-clock scheduling and UI controls remain out of scope.
+- Implementation commit: [`de0243a155dbdc0da83e359ceedd8879d092f25e`](https://github.com/Lukasper42/Symulator/commit/de0243a155dbdc0da83e359ceedd8879d092f25e).
+- Test correction commit: [`fa897be167076a3c4f889f77f7a4314c09cc294c`](https://github.com/Lukasper42/Symulator/commit/fa897be167076a3c4f889f77f7a4314c09cc294c). The first CI attempt exposed that the new direct flight-model restart test had not opted into `recordAcceptedStates`; the test was corrected to request that optional history. No production-code failure was reported by that run.
+
+### Tests and verification
+
+- Added application tests for pause/resume at requested instants, contiguous telemetry without duplicate boundary frames, deterministic repeatability across identical slice schedules, invalid bounds/epoch rejection, and concurrent advancement rejection.
+- Added a flight-dynamics test proving that a six-DOF checkpoint resumes at its exact accepted state and is rejected if a physical parameter (throttle) changes.
+- Final push CI [run 46300571611](https://github.com/Lukasper42/Symulator/actions/runs/46300571611) — **success**. Job `Typecheck, build, and kernel tests`: `npm run verify`, `tsc -p tsconfig.json --noEmit`, production build via `tsc -p tsconfig.build.json`, and Node test suite `255/255` passed.
+- Final PR CI [run 46300576303](https://github.com/Lukasper42/Symulator/actions/runs/46300576303) — **success**, with the same typecheck/build/test workflow and `255/255` tests passed.
+- Local tests/build/typecheck were not run in this GitHub-API-only environment. The repository has no formatter script. Browser and renderer checks were not run.
+- Final code/test HEAD at this record: `fa897be167076a3c4f889f77f7a4314c09cc294c`.
+
+### Files changed
+
+- `src/flight-dynamics/six-dof-rocket-flight.ts`
+- `src/application/mission-execution.ts`
+- `src/application/index.ts`
+- `tests/application/mission-execution.test.mjs`
+- `tests/flight-dynamics/six-dof-rocket-flight.test.mjs`
+- `ARCHITECTURE.md`
+- `DEVELOPMENT.md`
+- `README.md`
+- `ROADMAP.md`
+
+### Sources and limitations
+
+- No external scientific reference values or physical-model claims were introduced. The change only resumes the existing ODE model from its accepted checkpoint and preserves its declared SI state, frame, epoch, solver method and model inputs.
+- Segmented execution intentionally changes the step boundary schedule at each requested slice; numerical results are deterministic for the same slice schedule but are not claimed bit-identical to a single uninterrupted integration.
+- Checkpoint system-version binding is a compatibility check, not a cryptographic signature or authenticity mechanism.
+- The session is not durable across process restart and cannot interrupt a currently executing slice. A future host should schedule bounded slices and persist a separately versioned checkpoint only after defining how the runtime/model registry and source data are restored.
+
+### Next open step
+
+Build the minimal interactive host around the now explicit application session contract. Keep mission authoring/validation, session lifecycle, telemetry inspection and save/reload as separate use cases; use the existing renderer-neutral poses only after a concrete renderer's frame, precision, camera and resource-lifecycle requirements are tested. Do not mark Phase 6 complete until the supported host exercises create/validate/run/pause/resume/inspect/save/reload end to end.
