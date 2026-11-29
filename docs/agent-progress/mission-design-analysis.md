@@ -100,3 +100,44 @@ This change is on `feat/phase-1-deterministic-kernel` and remains within existin
 - The Hohmann calculator remains an ideal single-primary, coplanar circular-orbit, two-instantaneous-impulse reference. It does not authenticate gravitational-parameter provenance or the caller's inertial-frame declaration and does not establish vehicle feasibility.
 - Launch-window/phase-angle analysis and vehicle-coupled propellant trades remain blocked on traceable ephemerides, explicit frame/time/mission constraints and independently sourced vehicle/propulsion data.
 - Next mission-design work should address those prerequisites before introducing higher-fidelity targeting or optimization.
+
+## 2026-11-29 — contain throwing Hohmann request accessors
+
+### Repository inventory and task selection
+
+- Re-inspected `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, `package.json`, the mission-design implementation/tests, mission-analysis contracts and phase-session implementation, PR #1, branch HEAD, recent commits and the actual latest push/PR CI job logs.
+- Pre-change development-branch HEAD: `e3bc5b1c2cec82e1cad02bf04be61578d142c980`; `master`: `12893ca8eef75056cf63b2ccb81a82dfe534f231`. The branch was 168 commits ahead and zero behind. PR #1 was open, unmerged and targeted `master`.
+- The current branch's latest pre-change push and PR workflows both ran `npm run verify`: strict TypeScript typecheck, production build and **249 passed, 0 failed**.
+- Selected one bounded defect in the owned `mission-design` input boundary. The prior identity-capture fix read accessor properties once, but a getter or proxy trap that threw on that first read still escaped the documented `Result` return path. No mission-analysis checkpoint code, GNC, flight physics or orbital equations were changed.
+
+### Implementation
+
+- Snapshot the primary-body ID, inertial-frame ID, gravitational parameter, orbit radii and provenance fields once inside a guarded property-read boundary.
+- Convert exceptions from top-level property access, nested provenance access and record inspection (including a revoked proxy) into `validation.failed`, preserving the original thrown value in `DomainError.cause`.
+- Keep all subsequent validation and calculations based only on the captured values; no property is re-read after validation.
+- Added regression coverage for a throwing primary-body getter, a throwing provenance-version getter and a revoked request proxy. Existing exactly-once identity-access tests remain in place.
+- No orbital equations, model parameters, physical assumptions, public result fields or feasibility claims changed.
+
+### Commit and files
+
+Implementation commit: `87a6884f86339cb439f1bddb958961da4ebee31b`.
+
+- `src/mission-design/circular-hohmann-transfer.ts`
+- `tests/mission-design/circular-hohmann-transfer.test.mjs`
+
+Architecture contract update: `ARCHITECTURE.md`. This progress record is maintained in `docs/agent-progress/mission-design-analysis.md`.
+
+### Verification evidence
+
+- Push CI [run 46294843561](https://github.com/Lukasper42/Symulator/actions/runs/46294843561) — succeeded.
+- PR CI [run 46294848412](https://github.com/Lukasper42/Symulator/actions/runs/46294848412) — succeeded.
+- Both actual job logs show `npm run verify`: strict TypeScript typecheck, production build and complete Node.js suite — **250 passed, 0 failed, 0 skipped**.
+- Local typecheck/build/test commands were not run: this environment could access GitHub through the repository connector but could not resolve `github.com` for a local checkout. The repository has no dedicated formatter script.
+- No browser test, benchmark, propagated trajectory, ephemeris comparison, vehicle-performance analysis or physical validation was run.
+
+### Sources, limitations and next step
+
+- No external scientific reference or new physical parameter was needed. This is an input-boundary/error-path correction; the Hohmann equations and their existing analytic energy/angular-momentum reference tests are unchanged.
+- The calculator remains an ideal Newtonian single-primary, coplanar circular-orbit, two-instantaneous-impulse reference. It does not authenticate the gravitational-parameter provenance or inertial-frame declaration and does not establish vehicle feasibility.
+- Launch-window/phase-angle analysis and vehicle-coupled propellant trades remain blocked on traceable ephemerides, explicit frame/time/mission constraints and independently sourced vehicle/propulsion data.
+- Next mission-design work should address those prerequisites before adding targeting, optimization or performance trades.
