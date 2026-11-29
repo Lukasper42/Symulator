@@ -50,3 +50,12 @@ export type {
   CylindricalPropellantTankStateAdvanceResult,
   InertiaTensorRate,
 } from "./cylindrical-propellant-tank-state.js";
+
+export {
+  evaluatePointStreamExhaustAngularMomentumFlux,
+  POINT_STREAM_EXHAUST_ANGULAR_MOMENTUM_FLUX_MODEL_VERSION,
+} from "./exhaust-angular-momentum-flux.js";
+export type {
+  PointStreamExhaustAngularMomentumFlux,
+  PointStreamExhaustAngularMomentumFluxRequest,
+} from "./exhaust-angular-momentum-flux.js";

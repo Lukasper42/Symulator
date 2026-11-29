@@ -217,3 +217,17 @@ After editing a mission document without changing its ID, replace it using the r
 A stale revision returns persistence.revision-conflict; an active or stale lock returns persistence.locked. Reload and reconcile instead of retrying with an old revision. The adapter never auto-removes a lock left by a crashed process. Inspect that no writer is active before manually removing a stale .lock file. A successful replacement changes the revision even if the document bytes are unchanged.
 
 Mission-configuration files use a separate schema-v1 envelope around the unchanged mission schema-v1 document. The original document is retained, and the repository validates the envelope, checksum, revision, save timestamp and mission configuration on every read. Unknown envelope versions and integrity failures are rejected. There is no cross-version migration yet. Files are limited to 2 MiB and use mode 0600. The adapter requires POSIX-style no-follow reads, hard-link create publication, atomic same-directory rename and directory synchronization; unsupported hosts fail closed. SHA-256 is an accidental-corruption check, not an authenticity control. The repository is local and single-directory; it does not provide backups, cloud/database storage or coordination with writers that bypass this adapter.
+
+
+## Point-stream exhaust angular-momentum flux
+
+Call evaluatePointStreamExhaustAngularMomentumFlux from vehicle-models for one exhaust outlet when the aggregate mass properties and nozzle kinematics are available at the same exact TimeInstant and ReferenceFrameId. Supply:
+- AggregateMassPropertyRates from evaluateAggregateMassPropertyRates.
+- The nozzle exit centroid position and its derivative relative to the same fixed body-frame datum used by the aggregate mass-property components.
+- Body angular velocity relative to inertial space, expressed in those body axes.
+- Exhaust-centroid velocity relative to the nozzle, expressed in body axes.
+- A non-negative outward mass-flow rate in kg/s.
+
+The evaluator forms r = p_exit - R and rDot = pDot_exit - RDot, then v_rel,O = omega x r + rDot + u_exit/nozzle and Phi_H,out = mdot_out (r x v_rel,O). For a body-fixed nozzle, pDot_exit is explicitly zero; the moving-centre contribution is still -RDot. For a gimballed or otherwise moving nozzle, provide its actual centroid rate rather than assuming it is fixed. Missing rates are not defaulted.
+
+The result is the outward angular-momentum flux vector in N·m, not a physical external torque or a complete rotational-dynamics derivative. The model assumes a single point stream at the mass-flow centroid. Do not use it as a substitute for integrating a non-uniform exit-plane profile, swirl, pressure moments, inlet flux, internal fluid angular momentum, or the non-inertial transport terms of a translating/rotating control volume. Do not couple it to six-DOF propagation until the complete open-system angular-momentum balance has been derived and independently validated.
