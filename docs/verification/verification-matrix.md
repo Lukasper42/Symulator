@@ -1,6 +1,6 @@
 # Independent Verification & Validation Matrix
 
-**Baseline date:** 2026-11-27  
+**Initial baseline date:** 2026-11-27  
 **Repository:** [Lukasper42/Symulator](https://github.com/Lukasper42/Symulator)  
 **Initial baseline head:** `667951dd127863de6163cd21d8b30b9fa122f67a`  
 **Latest audited pre-change head:** `edb93560d6dc0ca9cb1216da1bc9203fcf861fd6`  
@@ -117,7 +117,7 @@ The instantaneous equation under test, about the vehicle's instantaneous centre 
 
 The synthetic analytic case uses:
 
-- `I_C = [[4, 1, 0], [1, 3, 0], [0, 0, 2]] kg·m²` (symmetric positive definite; determinant 22 in the stated numerical units);
+- `I_C = [[4, 1, 0], [1, 3, 0], [0, 0, 2]] kg·m²` (symmetric positive definite; determinant 22 (kg·m²)^3);
 - `dot(I_C) = [[0.5, 0.25, 0], [0.25, -0.5, 0], [0, 0, 0.2]] kg·m²/s`;
 - `omega = (1, -2, 0.5) rad/s`;
 - caller-supplied `H_internal = (0.5, -1, 2) kg·m²/s` and body-component rate `dot(H_internal) = (0.1, -0.2, 0.3) N·m`;
