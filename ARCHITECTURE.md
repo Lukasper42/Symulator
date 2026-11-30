@@ -256,3 +256,14 @@ The application layer exposes `createMissionExecutionSession` for the asynchrono
 Session state is private to one in-process session and has a single-owner contract. A concurrent `advanceUntil` call is rejected. A slice is not interruptible while its solver call is in progress; a host pauses by not requesting another slice. This is simulation-time boundary control, not a wall-clock scheduler, cancellation API or durable process-restart checkpoint.
 
 The six-DOF derivative-system version now binds every physical configuration input used by the model, including initial state, mass/inertia, atmosphere kinematics, engine, gravity, aerodynamic coefficients, force application points and optional attitude-regulator settings. A restart checkpoint with changed model parameters or solver settings is rejected before propagation. Numerical equations and physical assumptions are unchanged.
+
+
+## Local browser mission-result viewer
+
+The optional npm run visualize host is an outer Node.js adapter. It binds to 127.0.0.1 only and serves a fixed allow-list of HTML/CSS/browser modules, the pure canonical-JSON serializer, and compiled dist/**/*.js files. It does not expose a file-system API, upload endpoint, directory listing or write operation. The host applies a restrictive Content Security Policy and rejects non-GET/HEAD methods and paths outside the allow-list.
+
+The browser reads a user-selected result file through the File API. It enforces the existing 256 MiB limit, fatal UTF-8 decoding, version/format checks and canonical-JSON SHA-256 verification through Web Crypto. It then invokes restoreMissionResultPayload and projectTelemetryArchive; no browser-specific mission parser or physical-model implementation is introduced. A result replaces the current view only after all validation and projection steps succeed.
+
+The Canvas 2D adapter is a bounded orthographic projection of the existing VisualizationFrame/VisualEntity data. Its camera changes only presentation scale/orientation. The plotted path is translated by the first recorded position for readability and labelled as Δr = r(t) − r(t₀); its axes remain parallel to the entity's declared reference-frame axes. It displays the body triad by applying the existing active, right-handed, scalar-last Hamilton body-to-frame quaternion to the three body basis vectors. Missing archive samples split path segments, and a change of reference-frame ID for the selected vehicle is rejected rather than silently mixed. The sample slider selects an existing TimeInstant; it never interpolates or consults wall-clock time.
+
+This is a read-only browser result viewer, not a mission editor/execution controller, GPU/WebGL scene engine, coordinate-frame transformation service or physical-model authority. Browser automation, visual snapshots, keyboard-only review and automated accessibility scanning remain outstanding acceptance work; the host does not close Phase 6.

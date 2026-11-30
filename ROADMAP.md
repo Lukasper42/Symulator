@@ -208,9 +208,18 @@ Exit condition: mission inputs, solver/model/data provenance, phase-boundary eve
 - Six-DOF restart compatibility binds the full physical configuration, including initial state, vehicle mass/inertia, environment kinematics, engine, gravity, aerodynamic parameters, force application points and optional attitude-controller settings, in addition to the integrator's existing settings fingerprint.
 - This is simulation-time boundary control only: a running slice cannot be interrupted, the session is single-owner and in-process, and the checkpoint is not durable across process restart.
 
+### Implemented seventh increment — read-only local browser mission-result viewer
+
+- Added a dependency-free browser host started by npm run visualize. Its Node.js static server binds exclusively to loopback, serves only explicit application assets and compiled JavaScript modules, applies restrictive response headers/CSP, rejects write methods and exposes no upload or file-system endpoint.
+- The browser reads a user-selected result locally, enforces the 256 MiB bound and strict UTF-8 decoding, verifies the existing version-1 canonical-JSON SHA-256 digest with Web Crypto, and invokes the package's mission-result restoration and telemetry-to-pose projection boundaries before replacing the current view.
+- Added a read-only telemetry inspector with vehicle selection, exact archived-sample selection, SI-labelled channel values, an orthographic Canvas 2D projection of recorded 3D positions, and body axes rotated by the recorded scalar-last Hamilton quaternion.
+- The plotted origin is translated to the first recorded vehicle position and explicitly labelled as Δr = r(t) − r(t₀); axes remain parallel to the declared reference frame. Missing samples split path segments, frame changes are rejected, and no interpolation, extrapolation, physical calculation or wall-clock animation is performed.
+- Added Node tests for browser digest/schema/domain restoration, projection handedness/zoom/immutability and the static server's asset allow-list, loopback binding and method policy. No browser automation, visual snapshot, keyboard-only review or accessibility scan has yet been run; this increment does not satisfy the Phase 6 exit condition.
+
 ### Remaining Phase 6 work
 
 - complete mission authoring and interactive execution in a supported host, including pause/resume and inspection of sampled telemetry;
+- add real-browser end-to-end, keyboard-only, accessibility-scan and visual regression tests for the browser viewer before treating the UI capability as accepted;
 - select and integrate a 3D renderer based on tested coordinate, precision and performance requirements;
 - provide database/cloud storage and backup/retention, plus repository implementations beyond the mission-specific local file adapter;
 - add end-to-end tests that exercise the chosen host and real adapters.

@@ -285,3 +285,18 @@ if (firstSlice.value.status === "paused") {
 Each `advanceUntil` call runs from the last accepted Dormand–Prince checkpoint to the requested instant, or stops earlier at a terminal ground-impact/propellant-depletion event. A paused result contains the committed flight state and telemetry archive. Resume appends only accepted endpoints after the checkpoint, so the boundary frame is not duplicated. The one-shot `executeMissionConfiguration` API uses this same session path.
 
 The session is in-process and single-owner. Concurrent advancement is rejected. A running slice cannot be interrupted; the host pauses between calls by not requesting another slice. Keep the same session instance to resume. The checkpoint is not a durable restart artifact and does not survive process termination. The six-DOF checkpoint is bound to the complete physical configuration and normalized solver settings; changed model parameters or tolerances fail closed.
+
+
+## Local browser mission-result viewer
+
+Run the read-only browser host after building the TypeScript modules:
+
+    npm run visualize
+
+The command builds dist/ and starts scripts/serve-mission-viewer.mjs on 127.0.0.1:4173. Open the printed address and select a JSON file produced by npm run simulate. PORT may select another local port. The server intentionally binds to loopback, serves only named web assets plus .js files below dist/, rejects write methods, and exposes no file upload or file-system endpoint. The browser reads the selected file locally; it is not sent to the server.
+
+Before displaying data, the browser checks the result format/schema version, enforces the 256 MiB file limit, decodes UTF-8 with fatal error handling, verifies the canonical-JSON SHA-256 payload digest using Web Crypto, restores the mission/telemetry domain payload, and runs projectTelemetryArchive. The checksum is an accidental-corruption check, not an authenticity control. The view is updated only after the complete validation pipeline succeeds.
+
+The 3D view is an orthographic Canvas 2D projection. It uses actual archived positions and attitudes, displays the declared reference-frame ID and metre units, and derives body axes through rotateVectorByQuaternion. For legibility, it subtracts the first recorded position from every plotted point; this is a translation of the displayed origin only, not a frame rotation or coordinate transform. The axes remain parallel to the declared frame axes. Gaps split trajectory segments; a selected vehicle whose reference-frame ID changes is not plotted as one continuous path. The sample slider selects archived frames exactly. No interpolation, extrapolation, wall-clock animation or physical calculation occurs in the browser.
+
+The built-in tests cover the browser loader's digest/schema/domain boundary, orthographic axis orientation, camera scaling, invalid geometry and the static server's allow-list, loopback binding and HTTP method policy. They do not execute a real browser, verify screenshots, scan accessibility, or establish browser console/error behavior. Do not treat this read-only viewer as an accepted full UI workflow until those browser-specific gates are run and recorded.

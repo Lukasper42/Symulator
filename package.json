@@ -102,6 +102,7 @@
     "test": "npm run build && node --test",
     "simulate": "npm run build && node scripts/run-mission.mjs",
     "inspect-result": "npm run build && node scripts/inspect-mission-result.mjs",
+    "visualize": "npm run build && node scripts/serve-mission-viewer.mjs",
     "mission-config": "npm run build && node scripts/mission-config.mjs"
   },
   "devDependencies": {

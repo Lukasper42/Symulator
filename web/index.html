@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Symulator — Mission Result Viewer</title>
+    <meta name="description" content="Read-only inspection of validated Symulator mission-result telemetry.">
+    <link rel="stylesheet" href="/mission-viewer.css">
+  </head>
+  <body>
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">Symulator · local application host</p>
+        <h1>Mission Result Viewer</h1>
+        <p class="lede">Inspect recorded six-degree-of-freedom telemetry and its declared reference frame.</p>
+      </div>
+    </header>
+
+    <main>
+      <section class="load-panel" aria-labelledby="load-heading">
+        <div>
+          <h2 id="load-heading">Open a saved mission result</h2>
+          <p>Select a versioned <code>symulator-mission-result</code> JSON file. The file is read locally by this browser; it is not uploaded.</p>
+        </div>
+        <label class="file-picker" for="result-file">Mission result JSON</label>
+        <input id="result-file" type="file" accept=".json,application/json">
+        <p id="status" class="status" role="status" aria-live="polite">No result loaded. Run and save a mission with <code>npm run simulate</code> first.</p>
+      </section>
+
+      <section id="mission-summary" class="summary-panel" aria-labelledby="summary-heading" hidden>
+        <h2 id="summary-heading">Validated mission</h2>
+        <dl class="summary-grid">
+          <div><dt>Mission</dt><dd id="summary-name"></dd></div>
+          <div><dt>Configuration ID</dt><dd id="summary-id"></dd></div>
+          <div><dt>Simulation / scenario</dt><dd id="summary-identities"></dd></div>
+          <div><dt>Epoch</dt><dd id="summary-epoch"></dd></div>
+          <div><dt>Configured interval</dt><dd id="summary-interval"></dd></div>
+          <div><dt>Integration</dt><dd id="summary-integration"></dd></div>
+          <div><dt>Telemetry samples</dt><dd id="summary-samples"></dd></div>
+          <div><dt>Payload SHA-256</dt><dd id="summary-digest" class="digest"></dd></div>
+        </dl>
+      </section>
+
+      <section id="viewer" class="viewer-layout" aria-label="Mission telemetry viewer" hidden>
+        <section class="scene-panel" aria-labelledby="scene-heading">
+          <div class="section-heading">
+            <div>
+              <h2 id="scene-heading">3D trajectory projection</h2>
+              <p id="scene-caption" class="muted">The view uses recorded samples only.</p>
+            </div>
+            <p class="unit-note">Position: metres · simulation time only</p>
+          </div>
+          <canvas id="scene-canvas" width="960" height="600" aria-label="Interactive orthographic projection of the selected vehicle trajectory and body axes"></canvas>
+          <div class="camera-controls" role="group" aria-label="Camera controls">
+            <button id="rotate-left" type="button" disabled>Rotate left</button>
+            <button id="rotate-right" type="button" disabled>Rotate right</button>
+            <button id="rotate-up" type="button" disabled>Rotate up</button>
+            <button id="rotate-down" type="button" disabled>Rotate down</button>
+            <button id="zoom-out" type="button" disabled>Zoom out</button>
+            <button id="zoom-in" type="button" disabled>Zoom in</button>
+          </div>
+          <p class="interaction-hint">Drag to rotate the view · scroll to zoom · buttons also support keyboard use · no trajectory interpolation or wall-clock animation</p>
+          <div class="timeline">
+            <div class="timeline-labels">
+              <label for="sample-index">Recorded telemetry sample</label>
+              <output id="sample-index-label" for="sample-index">—</output>
+            </div>
+            <input id="sample-index" type="range" min="0" max="0" step="1" value="0" disabled>
+            <p id="sample-time" class="sample-time">No simulation instant selected.</p>
+          </div>
+        </section>
+
+        <aside class="telemetry-panel" aria-labelledby="telemetry-heading">
+          <div>
+            <label for="vehicle-select">Vehicle</label>
+            <select id="vehicle-select" disabled>
+              <option value="">No vehicle states</option>
+            </select>
+          </div>
+          <div class="section-heading compact">
+            <div>
+              <h2 id="telemetry-heading">Telemetry at selected sample</h2>
+              <p class="muted">Values are copied from the archived frame.</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th scope="col">Channel</th><th scope="col">Recorded value</th></tr>
+              </thead>
+              <tbody id="telemetry-rows">
+                <tr><td colspan="2">Load a mission result to inspect telemetry.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </aside>
+      </section>
+
+      <footer>
+        <p>Read-only viewer. It does not modify mission files, execute physics, transform reference frames, or certify model validity.</p>
+      </footer>
+    </main>
+    <script type="module" src="/mission-viewer.js"></script>
+  </body>
+</html>
