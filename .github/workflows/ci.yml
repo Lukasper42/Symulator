@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   verify:
-    name: Typecheck, build, and kernel tests
+    name: Acceptance policy, typecheck, build, and kernel tests
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -27,5 +27,5 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
-      - name: Verify TypeScript and deterministic kernel
+      - name: Verify acceptance policy, TypeScript, production build, and tests
         run: npm run verify

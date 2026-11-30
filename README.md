@@ -105,3 +105,9 @@ The repository validates mission schema v1, stores the original document in a se
 ## In-process mission execution sessions
 
 The application API `createMissionExecutionSession` supports explicit simulation-time slices for the asynchronous six-DOF single-burn use case. A host calls `advanceUntil` to commit a slice and pauses between calls by withholding the next request. Resumption continues from the accepted Dormand–Prince checkpoint and appends only new telemetry endpoints. Concurrent advancement is rejected. The session is in-process, single-owner and not interruptible during an active solver slice; it is not a durable process-restart checkpoint or a wall-clock real-time scheduler. The existing `executeMissionConfiguration` remains the one-shot API and uses the same session implementation.
+
+## Engineering acceptance and release gates
+
+All production changes are subject to the [Engineering Acceptance Standard](docs/quality/ENGINEERING-ACCEPTANCE-STANDARD.md). New or materially changed models and critical workflows require an [Engineering Acceptance Record](docs/quality/ACCEPTANCE-RECORD-TEMPLATE.md); every pull request must complete the [PR acceptance checklist](.github/PULL_REQUEST_TEMPLATE.md).
+
+The command \`npm run check:quality-policy\` verifies that the standard, acceptance record template and PR checklist remain present and structurally complete. This structural check does not prove feature correctness or reviewer completion. See the standard for domain-specific tests, evidence states, severity rules and release gates.
