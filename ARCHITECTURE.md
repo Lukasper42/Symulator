@@ -230,6 +230,24 @@ This is the single-outlet form of the angular-momentum flux term in the Reynolds
 
 The function returns the outward flux only. It is not a torque, does not by itself provide the vehicle angular-acceleration equation, and must not be inserted directly into the current six-DOF solver. A translating/rotating control volume also requires the appropriate origin-acceleration and transport terms; finite-area velocity/swirl distributions, pressure moments, inlets, and angular momentum stored in internal propellant/nozzle flow are outside this model. No claim of jet-damping accuracy or vehicle-specific exhaust-flow validity is made. The existing six-DOF model remains constant-inertia and unchanged.
 
+## Single-outlet rocket open-system angular-momentum balance
+
+The public `vehicle-models` API exposes `evaluateRocketOpenSystemAngularMomentumBalance` (model version `rocket-open-system-angular-momentum-balance-v1`). It composes one `PointStreamExhaustAngularMomentumFluxRequest` with a time-tagged, versioned internal-angular-momentum sample and a time-tagged resultant external-moment sample. All values must use the exact same body frame, epoch, time standard and `TimeInstant`. The aggregate inertia tensor must be symmetric positive definite; the caller supplies the dimensionless scaled-determinant threshold used by matrix inversion.
+
+For the instantaneous vehicle centre of mass (C), define the stored angular momentum in body axes as
+`H_C^B = I_C^B omega^B + H_internal^B`,
+where `H_internal` is the angular momentum of mass motion relative to rigid-body co-rotation. Its rate is the derivative of its body-axis components. With one outgoing point stream, the balance is
+`M_C^B = I_C^B alpha^B + dot(I_C^B) omega^B + dot(H_internal^B) + omega^B x H_C^B + Phi_H,out^B`.
+The evaluator solves this equation for `alpha^B). The external moment is the resultant of all external moments about (C); the point-stream flux is outward-positive.
+
+The reference point is deliberately the instantaneous centre of mass. The translating-origin acceleration term is proportional to the first mass moment `integral(r dm)`, which is zero about (C); it is therefore not silently omitted or approximated. The point-stream evaluator carries the moving-centre position-rate term `rDot = pDot_exit - RDot`, and `omega x H_C` is the rotating-basis transport term. The changing-inertia term uses the aggregate `dot(I)` already expressed in the fixed body axes.
+
+The internal angular momentum and its derivative are mandatory, source-versioned inputs. They cannot be inferred from the cylindrical tank mass-property model or from `dot(I)` alone. A caller that assumes rigid co-rotation must supply explicit zero vectors from an identified model rather than relying on defaults. The resultant external moment is also source-versioned. No source is fetched or inferred by this evaluator.
+
+This is a bounded instantaneous equation evaluator for one point-stream outlet. It does not model inlet flow, multiple outlets, a finite exit-plane distribution, swirl, pressure moments, slosh, or a non-centre-of-mass reference point. It does not propagate the six-DOF state and is not coupled to the existing constant-inertia solver. A valid equation evaluation is not vehicle-specific physical validation.
+
+The equation basis is the angular-momentum Reynolds transport theorem and the rotating-basis derivative: Frank M. White, *Fluid Mechanics*, 4th ed., §3.5, Eqs. 3.55–3.60 (source copy: https://hydraulics.unibs.it/hydraulics/wp-content/uploads/2013/09/White_-_Fluid_mechanics%2C_4th_edition.pdf); Penn State ME 320, *Angular Momentum Control Volume Analysis*, Eq. 6-47 (https://www.me.psu.edu/cimbala/me320web_Fall_2012/pdf/Angular_momentum_CV_analysis.pdf); and Aykut C. Satici, *Kinematics and Machine Dynamics*, Fall 2020, Chapter 10, §10.2, pp. 65–67 (https://symplectomorphism.github.io/teaching/ug_courses/kinematics/chapter10.html). The implementation's point-stream and instantaneous-CM scope is narrower than the general continuum control-volume theorem.
+
 
 ## Six-DOF application execution sessions
 

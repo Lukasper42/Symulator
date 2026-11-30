@@ -46,6 +46,7 @@ export type {
   Dimensionless,
   Kelvin,
   KilogramSquareMeters,
+  KilogramSquareMetersPerSecond,
   Kilograms,
   KilogramsPerCubicMeter,
   KilogramsPerSecond,
@@ -57,6 +58,7 @@ export type {
   Pascals,
   Radians,
   RadiansPerSecond,
+  RadiansPerSecondSquared,
   Seconds,
   SquareMeters,
 } from "./units.js";

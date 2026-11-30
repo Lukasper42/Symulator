@@ -240,6 +240,23 @@ The evaluator forms r = p_exit - R and rDot = pDot_exit - RDot, then v_rel,O = o
 
 The result is the outward angular-momentum flux vector in N·m, not a physical external torque or a complete rotational-dynamics derivative. The model assumes a single point stream at the mass-flow centroid. Do not use it as a substitute for integrating a non-uniform exit-plane profile, swirl, pressure moments, inlet flux, internal fluid angular momentum, or the non-inertial transport terms of a translating/rotating control volume. Do not couple it to six-DOF propagation until the complete open-system angular-momentum balance has been derived and independently validated.
 
+## Single-outlet rocket open-system angular-momentum balance
+
+Use `evaluateRocketOpenSystemAngularMomentumBalance` only when the following instantaneous inputs are available:
+- the aggregate mass properties and body-axis inertia rate from `evaluateAggregateMassPropertyRates`;
+- the same point-stream outlet kinematics and mass flow used by `evaluatePointStreamExhaustAngularMomentumFlux`;
+- a versioned `InternalAngularMomentumSample` giving angular momentum relative to rigid-body co-rotation and the derivative of its body-axis components;
+- a versioned `BodyMomentSample` giving the resultant external moment about the instantaneous aggregate centre of mass;
+- an explicit relative determinant tolerance in `(0, 1)` for the scaled inertia-matrix singularity check.
+
+The equation is
+`M_C = I alpha + dot(I) omega + dot(H_internal) + omega x (I omega + H_internal) + Phi_H,out`.
+All vector and tensor components are expressed in the same body axes. The internal angular-momentum rate is a body-component derivative, not an inertial derivative. The output is an instantaneous body angular acceleration in rad/s² plus the individual moment terms and source identities.
+
+The centre of mass is the only supported moment origin. Its translational acceleration term cancels because the first mass moment about the instantaneous centre is zero. The moving-centre outlet term is already represented by `rDot = pDot_exit - RDot` in the point-stream evaluator; the rotating-basis transport term is `omega x H`. Do not add a second centre-acceleration correction to this centre-of-mass equation.
+
+The internal angular momentum is not supplied by the existing cylindrical tank state/rate model. Do not substitute zero unless a separately identified model justifies rigid co-rotation. The current API supports one outgoing point stream only; inlets, multiple outlets, distributed exit-plane flow, pressure moments and a non-CM origin require a separate derivation and contract. This evaluator does not integrate or modify the six-DOF solver. Keep the existing solver's constant-inertia contract until an internal-flow model and independent coupled reference cases are available.
+
 
 ## In-process six-DOF mission pause and resume
 

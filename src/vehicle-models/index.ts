@@ -59,3 +59,14 @@ export type {
   PointStreamExhaustAngularMomentumFlux,
   PointStreamExhaustAngularMomentumFluxRequest,
 } from "./exhaust-angular-momentum-flux.js";
+
+export {
+  evaluateRocketOpenSystemAngularMomentumBalance,
+  ROCKET_OPEN_SYSTEM_ANGULAR_MOMENTUM_BALANCE_MODEL_VERSION,
+} from "./open-system-angular-momentum-balance.js";
+export type {
+  InternalAngularMomentumSample,
+  BodyMomentSample,
+  RocketOpenSystemAngularMomentumBalance,
+  RocketOpenSystemAngularMomentumBalanceRequest,
+} from "./open-system-angular-momentum-balance.js";
