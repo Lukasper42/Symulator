@@ -56,13 +56,17 @@ export interface InternalAngularMomentumSample {
   readonly angularMomentumRateBody: Vector3<NewtonMeters>;
 }
 
-/** Resultant external moment about the instantaneous vehicle centre of mass. */
-export interface BodyMomentSample {
+/**
+ * Resultant non-flux external moment about the instantaneous vehicle centre.
+ * Do not include an engine-thrust reaction already represented by the same
+ * outgoing stream; nozzle-exit pressure traction is not computed here.
+ */
+export interface ExternalMomentSample {
   readonly modelId: ModelId;
   readonly modelVersion: string;
   readonly bodyFrame: ReferenceFrameId;
   readonly at: TimeInstant;
-  readonly momentBody: Vector3<NewtonMeters>;
+  readonly momentExcludingExhaustFluxBody: Vector3<NewtonMeters>;
 }
 
 /**
@@ -75,7 +79,7 @@ export interface BodyMomentSample {
 export interface RocketOpenSystemAngularMomentumBalanceRequest {
   readonly exhaust: PointStreamExhaustAngularMomentumFluxRequest;
   readonly internalAngularMomentum: InternalAngularMomentumSample;
-  readonly externalMoment: BodyMomentSample;
+  readonly externalMoment: ExternalMomentSample;
   /**
    * Explicit dimensionless threshold applied to det(I / maxAbs(I)).
    * This is a singularity guard, not a condition-number or accuracy estimate.
@@ -285,8 +289,9 @@ function validModelIdentity(modelId: ModelId, modelVersion: string): boolean {
  *
  * The internal angular momentum is relative to rigid-body co-rotation.
  * Its value and body-component derivative must come from a versioned model;
- * they cannot be inferred from mass-property rates alone. The function is a
- * bounded equation evaluator, not an ODE integrator or a six-DOF coupling.
+ * they cannot be inferred from mass-property rates alone. The external moment
+ * excludes momentum transfer represented by the outlet flux. The function is
+ * a bounded equation evaluator, not an ODE integrator or a six-DOF coupling.
  */
 export function evaluateRocketOpenSystemAngularMomentumBalance(
   input: RocketOpenSystemAngularMomentumBalanceRequest,
@@ -328,7 +333,7 @@ export function evaluateRocketOpenSystemAngularMomentumBalance(
     typeof external.bodyFrame !== "string" ||
     external.bodyFrame.trim().length === 0 ||
     !validInstant(external.at) ||
-    !finiteVector(external.momentBody)
+    !finiteVector(external.momentExcludingExhaustFluxBody)
   ) {
     return err(invalid(
       "Open-system balance inputs require valid aggregate properties, finite body vectors, and non-empty source identities and versions.",
@@ -387,13 +392,13 @@ export function evaluateRocketOpenSystemAngularMomentumBalance(
     z: inertiaRate.m31 * omega.x + inertiaRate.m32 * omega.y + inertiaRate.m33 * omega.z,
   });
   const effectiveMoment = Object.freeze({
-    x: external.momentBody.x - rateMoment.x -
+    x: external.momentExcludingExhaustFluxBody.x - rateMoment.x -
       internal.angularMomentumRateBody.x - gyroscopicResult.value.x -
       exhaustFlux.outgoingAngularMomentumFluxBody.x,
-    y: external.momentBody.y - rateMoment.y -
+    y: external.momentExcludingExhaustFluxBody.y - rateMoment.y -
       internal.angularMomentumRateBody.y - gyroscopicResult.value.y -
       exhaustFlux.outgoingAngularMomentumFluxBody.y,
-    z: external.momentBody.z - rateMoment.z -
+    z: external.momentExcludingExhaustFluxBody.z - rateMoment.z -
       internal.angularMomentumRateBody.z - gyroscopicResult.value.z -
       exhaustFlux.outgoingAngularMomentumFluxBody.z,
   });

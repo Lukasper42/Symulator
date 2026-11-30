@@ -28,7 +28,7 @@ Included on the development branch:
 - bounded fixed-attitude quaternion PD regulation and a standalone continuous two-axis TVC actuator-rate law with explicit angle/rate/time-constant limits; these are not yet coupled into a vehicle's nozzle/thrust-vector dynamics;
 - an ideal momentum-conserving stage-separation impulse calculation that maps a requested body-frame relative stage-separation velocity into inertial velocity increments for both bodies;
 - a bounded point-stream exhaust angular-momentum flux evaluator using the instantaneous aggregate centre-of-mass rate, body rotation and explicit nozzle-centroid kinematics; it is not a distributed nozzle-flow model;
-- a single-outlet rocket open-system angular-momentum balance evaluator combining aggregate inertia rates, source-tagged internal angular momentum, external moment, rotating-basis transport and point-stream exhaust flux; it does not propagate or modify six-DOF flight dynamics;
+- a single-outlet rocket open-system angular-momentum balance evaluator combining aggregate inertia rates, source-tagged internal angular momentum, non-flux external moment, rotating-basis transport and point-stream exhaust flux; it does not propagate or modify six-DOF flight dynamics;
 - append-only in-memory telemetry recording with schema-versioned archives, sequence/time validation, immutable snapshots, channel queries and sequential replay;
 - renderer-neutral telemetry-to-pose projection that preserves each vehicle's declared frame, SI position, quaternion convention and exact simulation instant;
 - frame-explicit trajectory analysis for altitude/speed/path metrics and time-aligned comparison of two sampled trajectories;

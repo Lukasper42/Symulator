@@ -66,7 +66,7 @@ export {
 } from "./open-system-angular-momentum-balance.js";
 export type {
   InternalAngularMomentumSample,
-  BodyMomentSample,
+  ExternalMomentSample,
   RocketOpenSystemAngularMomentumBalance,
   RocketOpenSystemAngularMomentumBalanceRequest,
 } from "./open-system-angular-momentum-balance.js";

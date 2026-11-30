@@ -98,7 +98,7 @@ function externalSample(moment = [0, 0, 0], instant = at, frame = bodyFrame) {
     modelVersion: "external-moment-test-v1",
     bodyFrame: frame,
     at: instant,
-    momentBody: vector(moment, si.newtonMeters),
+    momentExcludingExhaustFluxBody: vector(moment, si.newtonMeters),
   });
 }
 
@@ -302,7 +302,7 @@ test("rejects non-finite terms, missing sources and absent determinant policy", 
 
   const invalidExternal = Object.freeze({
     ...external,
-    momentBody: Object.freeze({ x: Number.POSITIVE_INFINITY, y: 0, z: 0 }),
+    momentExcludingExhaustFluxBody: Object.freeze({ x: Number.POSITIVE_INFINITY, y: 0, z: 0 }),
   });
   const invalidInternal = Object.freeze({
     ...internal,
