@@ -127,3 +127,48 @@ Created an initial independent V&V matrix and source-traceability register at `d
 - This is analytic/software verification of one bounded flux term, not validation against measured exhaust data and not a complete open-system rotational model.
 - Next dependency: define the vehicle control volume and reference-origin convention, derive the complete translating/rotating angular-momentum balance including storage and transport terms, and obtain independent conservation cases before any 6-DOF integration.
 - The COESA source-reconciliation blocker from 2026-11-28 remains assigned to Flight Physics; this V&V run did not alter its implementation or evidence.
+
+
+## 2026-11-30 — independent single-outlet open-system balance verification
+
+### Live repository inventory and task selection
+
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, `package.json`, `.github/workflows/ci.yml`, the current open-system balance and point-stream source, aggregate mass-property contracts, feature-owned and V&V tests, the V&V matrix, PR #1 metadata, recent commits and the actual latest Actions job logs.
+- Pre-change development HEAD: `edb93560d6dc0ca9cb1216da1bc9203fcf861fd6`; `master`: `12893ca8eef75056cf63b2ccb81a82dfe534f231`. PR #1 remained open, unmerged and targeted `master`; its head matched the development branch. The branch was 176 commits ahead and zero behind, with 125 changed files in the PR.
+- The latest pre-change push workflow [46392179640](https://github.com/Lukasper42/Symulator/actions/runs/46392179640) and PR workflow [46392187124](https://github.com/Lukasper42/Symulator/actions/runs/46392187124) both succeeded. Their actual job logs show `npm run verify`, strict TypeScript typecheck, production build and **262 passed, 0 failed, 0 skipped**.
+- The Flight Physics owner had just introduced `evaluateRocketOpenSystemAngularMomentumBalance` and clarified that the external-moment input excludes the outlet momentum flux. Its feature tests already cover input rejection and selected analytic examples, but the V&V layer had no separate scalar oracle for a non-diagonal inertia tensor with all supplied terms active.
+- Selected exactly one bounded V&V task: independently verify the instantaneous single-outlet centre-of-mass balance and its proper-rotation covariance. No production model, feature-owned test, GNC, application code or six-DOF solver was changed.
+
+### Evidence delivered
+
+- Added `tests/verification/rocket-open-system-angular-momentum-balance-reference.test.mjs`, separate from the feature-owned tests.
+- The reference case constructs `AggregateMassPropertyRates` directly; it does not call the production mass-property aggregator, cross-product helper, matrix multiplication or matrix inverse to form its expected values.
+- Inputs are a symmetric positive-definite body inertia `[[4,1,0],[1,3,0],[0,0,2]] kg·m²`, its symmetric rate `[[0.5,0.25,0],[0.25,-0.5,0],[0,0,0.2]] kg·m²/s`, `omega=(1,-2,0.5) rad/s`, source-tagged synthetic `H_internal=(0.5,-1,2) kg·m²/s`, `dot(H_internal)=(0.1,-0.2,0.3) N·m`, moving centre `R=(0.5,-0.25,0.75) m`, `Rdot=(0.1,0.2,-0.1) m/s`, nozzle centroid `p=(2,-1,1.75) m), `pDot=(0.3,0.1,0.2) m/s`, relative exit velocity `u=(3,1,-2) m/s), outward flow `0.4 kg/s), and non-flux external moment `(2,-1,3) N·m`. The aggregate mass rate is supplied as `-0.4 kg/s`, consistent with the single outlet in this fixture.
+- Independent scalar results are: `H_C=(2.5,-6,3) kg·m²/s`; `omega x H_C=(-3,-1.75,-1) N·m`; `dot(I)omega=(0,1.25,0.1) N·m`; outlet velocity relative to the moving centre `(1.575,0.65,0.55) m/s`; outlet flux `(-0.425,0.3,0.8625) N·m`; effective moment `(5.325,-0.6,2.7375) N·m`; solved angular acceleration `(16.575/11,-7.725/11,1.36875) rad/s²`.
+- A second independent invariant rotates every vector and both tensors with the proper +90° body-z rotation and verifies that all returned vector quantities, including angular acceleration, rotate by the same Q.
+- Comparison tolerance is 3e-12 relative to `max(1, |expected|)` for the closed-form Float64 calculation; this is not a physical uncertainty bound.
+- Updated `docs/verification/verification-matrix.md` with the new AV/SV row, derivation, exact input units, expected outputs, source register entries and remaining evidence gaps.
+- Evidence/test/matrix commit: `5fcb4a572b3b7488a424eac975d3de354739ab71`.
+
+### Verification
+
+- Push CI [run 46399021953](https://github.com/Lukasper42/Symulator/actions/runs/46399021953): succeeded. The actual job log shows `npm run verify`, strict TypeScript typecheck, production build and **264 passed, 0 failed, 0 skipped**.
+- PR CI [run 46399032035](https://github.com/Lukasper42/Symulator/actions/runs/46399032035): succeeded with the same checks and **264 passed, 0 failed, 0 skipped**.
+- Local typecheck/build/tests were not run because this execution had no repository checkout or local package runtime. The container could not resolve GitHub for a local clone. No dedicated formatter script is defined in `package.json`.
+- The CI workflow does not publish coverage metrics. No browser, benchmark, CFD/nozzle-profile, measured flight-data, uncertainty campaign or operational qualification was run.
+
+### Sources and scientific scope
+
+- F. R. Gantmacher and L. M. Levin, `Equations of Motion of a Rocket`, NACA Technical Memorandum 1255, April 1950, translation of the 1947 Russian article, Section 1 “Theorem of Momentum and Theorem of Moments,” pp. 2–8, and Section 2 “Reactive Forces,” pp. 8–10. NASA NTRS document 20050242072: https://ntrs.nasa.gov/citations/20050242072; PDF: https://ntrs.nasa.gov/api/citations/20050242072/downloads/20050242072.pdf.
+- Douglas Cline, `Variational Principles in Classical Mechanics`, Chapter 13, §13.17, “Euler’s equations of motion for rigid-body rotation,” online text last modified 2021-03-14: https://phys.libretexts.org/Bookshelves/Classical_Mechanics/Variational_Principles_in_Classical_Mechanics_(Cline)/13:_Rigid-body_Rotation/13.17:_Eulers_equations_of_motion_for_rigid-body_rotation. The cited transport relation is `N=(dL/dt)_space=(dL/dt)_body+omega x L`.
+- Frank M. White, `Fluid Mechanics`, 4th ed., WCB/McGraw-Hill, 1999, §3.5, Eq. (3.56), pp. 158–159, for the one-dimensional outlet angular-momentum flux; bibliographic and consulted-source URLs remain in matrix source-register item 9.
+- This is analytic/software verification of a bounded instantaneous equation evaluator with synthetic, caller-supplied internal angular momentum/rate and non-flux external moment. It does not validate the physical origin of those samples or any real vehicle.
+- The cylindrical tank model still does not provide `H_internal` or `dot(H_internal)`. Pressure traction, finite exit-plane flow, swirl, inlets, multiple outlets, non-CM origin corrections and six-DOF integration remain outside the verified scope.
+- The test supplies aggregate mass rate consistent with its one outlet, but the evaluator does not enforce `massRate = -outgoingMassFlowRate`. Whether this invariant is mandatory for the declared single-outlet boundary requires an explicit decision by the Flight Physics owner; it remains a contract/evidence gap.
+- No vehicle-specific model validation, uncertainty characterization, operational qualification, flight readiness or certification is claimed.
+
+### Next step
+
+- Flight Physics to define and independently justify the internal propellant angular-momentum model and its body-axis rate, and to decide whether single-outlet mass continuity must be enforced at the public boundary.
+- After those inputs/contracts exist, V&V should add a coupled torque-free and known-moment conservation case before any six-DOF variable-mass integration.
+- The COESA primary-source reconciliation blocker recorded on 2026-11-28 remains with Flight Physics and was not changed in this run.
