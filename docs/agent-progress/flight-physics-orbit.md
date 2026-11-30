@@ -261,3 +261,47 @@
 - Derive the complete angular-momentum balance for the chosen translating/rotating vehicle control volume, including origin-acceleration/transport terms and angular momentum stored in moving propellant and nozzle flow.
 - Extend from the point-stream approximation only when a defensible exit-plane distribution is available; then validate torque-free and known-moment cases against independent angular-momentum conservation references.
 - Keep the current six-DOF constant-inertia contract unchanged until those derivations and tests pass.
+
+
+## 2026-11-30 — single-outlet rocket open-system angular-momentum balance
+
+**Base commit:** `5ba38ceaa4e1437a159de5716fbb4dd8840b2db1`  
+**Implementation commit:** `8433f358d492b8d4f1a03668fe70d9c5b82ce491`
+
+### Repository inventory and selected work
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, the aggregate mass-property/rate implementation, cylindrical tank state/rate model, point-stream exhaust-flux implementation, six-DOF rotational equations, public exports and the related tests.
+- The remote branch head before this change was `5ba38ceaa4e1437a159de5716fbb4dd8840b2db1`; `master` remained `12893ca8eef75056cf63b2ccb81a82dfe534f231`. PR #1 was open, unmerged and targeted `master`.
+- Comparing the 11 commits since the prior point-stream-flux implementation found mission/application, documentation and session-restart work, but no open-system angular-momentum balance implementation. The remote branch search returned only `feat/phase-1-deterministic-kernel`; no competing implementation branch was found.
+- The current six-DOF solver still uses a constant body-frame inertia tensor per burn. The tank model supplies mass-property rates but no internal relative angular momentum or its derivative. No safe direct coupling was available.
+- The GitHub API exposes repository state but not an uncommitted local working tree; no claim is made about local uncommitted files. The work remained on the existing PR branch; `master` was not modified.
+- Selected one vertical step: implement a bounded, instantaneous, one-outlet open-system angular-momentum balance about the instantaneous centre of mass, without changing six-DOF propagation.
+
+### Implemented
+- Added public `evaluateRocketOpenSystemAngularMomentumBalance`, model version `rocket-open-system-angular-momentum-balance-v1`, exported from `vehicle-models`.
+- The request composes the existing `PointStreamExhaustAngularMomentumFluxRequest` with a time-tagged/versioned `InternalAngularMomentumSample`, a time-tagged/versioned `BodyMomentSample`, and an explicit dimensionless relative determinant tolerance.
+- The stored angular momentum is `H_C = I_C omega + H_internal`, where `H_internal` is angular momentum relative to rigid-body co-rotation. Its supplied rate is the derivative of its body-axis components.
+- The implemented balance is `M_C = I_C alpha + dot(I_C) omega + dot(H_internal) + omega x H_C + Phi_H,out`. The evaluator solves for body-axis angular acceleration and returns the angular-momentum, gyroscopic, inertia-rate, internal-rate, exhaust-flux and effective-moment terms separately.
+- The origin is fixed by contract at the instantaneous centre of mass. The translating-origin acceleration term cancels because the first mass moment about that centre is zero. Moving-centre outlet kinematics are carried by the existing `rDot = pDot_exit - RDot` term; rotating-basis transport is `omega x H_C`.
+- Public inputs are checked for exact frame/epoch/time-standard/instant agreement, source identity/version, finite vectors, symmetric positive-definite inertia, symmetric finite inertia rate, and an explicit inversion threshold. Added SI brands for angular momentum (kg·m²/s) and angular acceleration (rad/s²).
+- Added six tests for spherical-inertia response, torque-free asymmetric-body angular-momentum conservation, a combined variable-inertia/internal-momentum/point-outlet case, frame/time mismatches, invalid inertia/tolerance and deterministic immutable output.
+- Updated `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md` and `ROADMAP.md` to define the supported balance and preserve the explicit no-six-DOF-coupling limitation. The existing six-DOF solver was not changed.
+
+### Verification
+- Local typecheck/build/tests: not run; this execution used GitHub repository and Actions APIs and had no checked-out package runtime. The local working tree and local formatter/browser tooling were therefore not inspected or executed. No formatter script is defined in `package.json`.
+- Push CI for implementation commit `8433f358d492b8d4f1a03668fe70d9c5b82ce491`: [run 46390759003](https://github.com/Lukasper42/Symulator/actions/runs/46390759003) — succeeded.
+- Pull-request CI for the same commit: [run 46390770570](https://github.com/Lukasper42/Symulator/actions/runs/46390770570) — succeeded.
+- Both workflows executed `npm run verify`: strict TypeScript typecheck, production build and complete Node.js suite — **262 passed, 0 failed**. The push job steps show checkout, Node setup, locked dependency installation and the verification command all completed successfully.
+- No browser, benchmark, CFD/nozzle-profile, flight-reference-data, or integrated variable-mass six-DOF test was run.
+
+### Sources and scientific scope
+- Frank M. White, *Fluid Mechanics*, 4th ed., §3.5, Eqs. 3.55–3.60: angular momentum and the control-volume transport/flux relation. Source copy: https://hydraulics.unibs.it/hydraulics/wp-content/uploads/2013/09/White_-_Fluid_mechanics%2C_4th_edition.pdf
+- Penn State ME 320, *Angular Momentum Control Volume Analysis*, Eq. 6-47: moving control-surface relative velocity and angular-momentum flux. https://www.me.psu.edu/cimbala/me320web_Fall_2012/pdf/Angular_momentum_CV_analysis.pdf
+- Aykut C. Satici, *Kinematics and Machine Dynamics*, Fall 2020, Chapter 10, §10.2, pp. 65–67: angular momentum about the mass centre and rotating-basis transport derivative. https://symplectomorphism.github.io/teaching/ug_courses/kinematics/chapter10.html
+- No vehicle-specific parameters, empirical coefficients or fitted flow data were introduced. The independent checks are analytical rigid-body and explicitly constructed point-stream balance cases; they verify the equation implementation, not a physical vehicle.
+- The API supports one outgoing point stream and a centre-of-mass origin. It does not provide inlet/multiple-outlet terms, finite exit-plane integration, swirl, pressure moments, slosh, a non-CM origin correction or an internal propellant angular-momentum model. The cylindrical tank model does not yet provide `H_internal` or `dot(H_internal)`.
+- The external moment and internal angular momentum are caller-supplied model outputs. The determinant tolerance is a singularity guard, not an uncertainty or condition-number guarantee. The result is not vehicle-specific validation, a flight model qualification or a six-DOF integration.
+
+### Next open step
+- Define and validate a source model for the internal angular momentum and its body-axis rate for moving propellant in the selected tank model. Do not substitute zero for this term unless rigid co-rotation is justified by the model.
+- Then validate a coupled torque-free and known-moment variable-mass case against independent angular-momentum conservation, including the chosen outlet/control-surface convention, before any six-DOF integration change.
+- Extend to distributed or multiple outlet streams only with defensible exit-plane distributions and explicit inlet/outlet provenance.

@@ -228,7 +228,7 @@ Let p_exit be the nozzle-centroid position in the fixed body datum, R the instan
 
 This is the single-outlet form of the angular-momentum flux term in the Reynolds transport theorem. Frank M. White, Fluid Mechanics, 4th ed., Section 3.5, Eqs. 3.51–3.56 (pp. 158–159), derives H_O = integral(r x V) dm and the one-dimensional surface flux as the sum of (r x V)_out mdot_out minus the corresponding inlet terms. The implementation uses one point stream at the mass-flow centroid; it does not integrate a finite nozzle-exit profile.
 
-The function returns the outward flux only. It is not a torque, does not by itself provide the vehicle angular-acceleration equation, and must not be inserted directly into the current six-DOF solver. A translating/rotating control volume also requires the appropriate origin-acceleration and transport terms; finite-area velocity/swirl distributions, pressure moments, inlets, and angular momentum stored in internal propellant/nozzle flow are outside this model. No claim of jet-damping accuracy or vehicle-specific exhaust-flow validity is made. The existing six-DOF model remains constant-inertia and unchanged.
+The point-stream function returns the outward flux only; it is not itself a torque or angular acceleration. The separate `evaluateRocketOpenSystemAngularMomentumBalance` composes that flux with the instantaneous-centre-of-mass angular-momentum balance for one outlet, including the moving-centre kinematics, body-basis transport, inertia rate and explicitly supplied internal angular momentum. Neither function is coupled to the current six-DOF solver. Finite-area velocity/swirl distributions, pressure moments, inlets, multiple outlets and vehicle-specific exhaust-flow validity remain outside this bounded model.
 
 ## Single-outlet rocket open-system angular-momentum balance
 
@@ -238,7 +238,7 @@ For the instantaneous vehicle centre of mass (C), define the stored angular mome
 `H_C^B = I_C^B omega^B + H_internal^B`,
 where `H_internal` is the angular momentum of mass motion relative to rigid-body co-rotation. Its rate is the derivative of its body-axis components. With one outgoing point stream, the balance is
 `M_C^B = I_C^B alpha^B + dot(I_C^B) omega^B + dot(H_internal^B) + omega^B x H_C^B + Phi_H,out^B`.
-The evaluator solves this equation for `alpha^B). The external moment is the resultant of all external moments about (C); the point-stream flux is outward-positive.
+The evaluator solves this equation for the body-axis angular acceleration. The external moment is the resultant of all external moments about the instantaneous centre of mass; the point-stream flux is outward-positive.
 
 The reference point is deliberately the instantaneous centre of mass. The translating-origin acceleration term is proportional to the first mass moment `integral(r dm)`, which is zero about (C); it is therefore not silently omitted or approximated. The point-stream evaluator carries the moving-centre position-rate term `rDot = pDot_exit - RDot`, and `omega x H_C` is the rotating-basis transport term. The changing-inertia term uses the aggregate `dot(I)` already expressed in the fixed body axes.
 

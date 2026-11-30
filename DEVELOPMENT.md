@@ -197,7 +197,7 @@ Use `evaluateAggregateMassPropertyRates` from `vehicle-models` when all componen
 
 The result contains aggregate mass and mass rate, centre and centre velocity, inertia about the instantaneous aggregate centre and its derivative in the fixed body axes, plus the supplied frame and exact instant. The implementation differentiates the centre-of-mass definition and parallel-axis theorem, including the motion of the aggregate centre. All components must use one fixed body-frame origin/axis convention; this function does not transform between frames or time standards.
 
-The result is not a complete variable-mass rigid-body equation. In particular it does not account for exhaust angular-momentum flux, body rotation in an inertial derivative, moving-origin momentum transport, or propellant slosh. Do not wire these rates into the current six-DOF solver until the open-system angular-momentum balance is derived and independently validated.
+These rates are one input to the separate `evaluateRocketOpenSystemAngularMomentumBalance` equation evaluator. That evaluator adds one point-stream outlet, body-basis transport, source-tagged internal angular momentum and a resultant external moment. The mass-property API still does not provide the internal propellant angular momentum or its rate, and neither API is coupled to the current six-DOF solver. Do not wire changing inertia into propagation until a validated internal-flow source and independent coupled reference cases exist.
 
 
 ## Local mission configuration repository
@@ -238,7 +238,7 @@ Call evaluatePointStreamExhaustAngularMomentumFlux from vehicle-models for one e
 
 The evaluator forms r = p_exit - R and rDot = pDot_exit - RDot, then v_rel,O = omega x r + rDot + u_exit/nozzle and Phi_H,out = mdot_out (r x v_rel,O). For a body-fixed nozzle, pDot_exit is explicitly zero; the moving-centre contribution is still -RDot. For a gimballed or otherwise moving nozzle, provide its actual centroid rate rather than assuming it is fixed. Missing rates are not defaulted.
 
-The result is the outward angular-momentum flux vector in N·m, not a physical external torque or a complete rotational-dynamics derivative. The model assumes a single point stream at the mass-flow centroid. Do not use it as a substitute for integrating a non-uniform exit-plane profile, swirl, pressure moments, inlet flux, internal fluid angular momentum, or the non-inertial transport terms of a translating/rotating control volume. Do not couple it to six-DOF propagation until the complete open-system angular-momentum balance has been derived and independently validated.
+The result is the outward angular-momentum flux vector in N·m, not a physical external torque or a complete rotational-dynamics derivative. The model assumes a single point stream at the mass-flow centroid. The separate `evaluateRocketOpenSystemAngularMomentumBalance` composes this term for one outlet about the instantaneous centre of mass. It still requires a validated internal-angular-momentum provider and does not support a non-uniform exit-plane profile, swirl, pressure moments, inlet or multiple-outlet flux, or a non-CM origin. Do not couple it to six-DOF propagation until the internal-flow source and integrated reference cases are validated.
 
 ## Single-outlet rocket open-system angular-momentum balance
 
