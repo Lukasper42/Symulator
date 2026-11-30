@@ -2,7 +2,8 @@
 
 **Baseline date:** 2026-11-27  
 **Repository:** [Lukasper42/Symulator](https://github.com/Lukasper42/Symulator)  
-**Baseline development head:** `667951dd127863de6163cd21d8b30b9fa122f67a`  
+**Initial baseline head:** `667951dd127863de6163cd21d8b30b9fa122f67a`  
+**Latest audited pre-change head:** `edb93560d6dc0ca9cb1216da1bc9203fcf861fd6`  
 **PR:** [#1 — open, unmerged](https://github.com/Lukasper42/Symulator/pull/1)  
 **Scope:** independent evidence and traceability. This document does not certify the physical models or qualify an operational simulator.
 
@@ -21,7 +22,7 @@ A passing unit test is SV, AV or SR evidence only as described by its actual ora
 
 ## 2. Current verification matrix
 
-The paths below are the tests present at the baseline head. Status describes the evidence actually exercised, not the maturity of the feature.
+The paths below are present at the latest audited development head unless a dated subsection records an earlier baseline. Status describes the evidence actually exercised, not feature maturity.
 
 | Area | Existing tests | Evidence present | Independent source / oracle | Evidence gap and current status |
 |---|---|---|---|---|
@@ -34,6 +35,7 @@ The paths below are the tests present at the baseline head. Status describes the
 | Rigid-body flight and staging | `tests/flight-dynamics/six-dof-rocket-flight.test.mjs`, `tests/flight-dynamics/stage-separation.test.mjs`, `tests/flight-dynamics/vertical-rocket-flight.test.mjs` | AV/SV: free rigid-body rotation, thrust-frame transformation, moment sign, root-located terminal events, circular two-body orbit case and centre-of-mass momentum conservation at ideal separation | Analytic rigid-body/two-body/linear-momentum cases with synthetic vehicle inputs | No independent launch-vehicle flight trajectory, attitude history, engine transient or separation-test dataset. The 6-DOF burn model still assumes constant inertia; these tests do not validate variable-mass flight dynamics. |
 | Vehicle mass properties and propellant tank | `tests/vehicle-models/mass-properties.test.mjs`, `tests/vehicle-models/cylindrical-propellant-tank.test.mjs`, `tests/vehicle-models/cylindrical-propellant-tank-state.test.mjs`, `tests/vehicle-models/rocket-mass-state.test.mjs` | AV/SV: parallel-axis aggregation, uniform-cylinder closed forms, constant-flow mass balance, depletion timing, axis orientation, finite-difference cross-check and malformed/forged-state rejection | Closed-form rigid-body geometry and constant-flow inventory equations | No measured fluid/tank reference dataset or slosh/free-surface validation. The separate point-stream flux evidence is recorded below; neither tank rates nor exhaust flux are integrated into the 6-DOF solver. |
 | Point-stream exhaust angular-momentum flux | `tests/vehicle-models/exhaust-angular-momentum-flux.test.mjs`, `tests/verification/point-stream-exhaust-angular-momentum-flux.test.mjs` | AV/SV: existing boundary/error cases plus an independent non-axis-aligned scalar cross-product oracle, SI dimensional check and proper-rotation covariance | White, *Fluid Mechanics*, 4th ed. (1999), §3.5, Eqs. (3.51)–(3.56), pp. 158–159; see source register item 9 | Verifies only the one-dimensional point-stream flux term for a fixed-origin analytic case. It does not validate the full translating/rotating control-volume balance, distributed exit profile, inlet flux, internal fluid angular momentum or 6-DOF coupling. |
+| Single-outlet rocket open-system angular-momentum balance | `tests/verification/rocket-open-system-angular-momentum-balance-reference.test.mjs` | AV/SV: independent scalar oracle with non-diagonal inertia, inertia rate, supplied internal H/Hdot, moving-centre outlet kinematics and non-flux external moment; proper-rotation covariance | Gantmacher & Levin, NACA TM 1255 (1950), §§1–2, pp. 2–10; Cline, *Variational Principles in Classical Mechanics*, §13.17; White, *Fluid Mechanics*, 4th ed., §3.5, Eq. (3.56) | Verifies only the instantaneous centre-of-mass, one-point-outlet equation with synthetic source-tagged internal momentum/rate and external moment. No tank-derived internal-flow model, nozzle pressure-traction model, multiple/distributed outlet, mass-continuity cross-check or 6-DOF coupling is validated. |
 | GNC and actuators | `tests/guidance-control/attitude-regulation-controller.test.mjs`, `tests/guidance-control/attitude-gnc-boundary.test.mjs`, `tests/guidance-control/tvc-gimbal-actuator.test.mjs` | AV/SV: quaternion sign equivalence, computed-torque/gyroscopic term, damping, saturation, actuator rate/stops, frame/time/provenance validation and deterministic repeat | Wie, Weiss & Arapostathis (1989), DOI 10.2514/3.20418; Sanner (1995), NASA N95-27385, §2, as documented in the GNC progress record | The implemented controller is narrower than the cited literature and has no general stability/robustness proof. No vehicle-identified actuator, sensor/noise, navigation estimator, latency or hardware-in-loop dataset. |
 | Mission, replay, telemetry and application/visualization boundaries | `tests/mission-analysis/*`, `tests/telemetry/telemetry-recorder.test.mjs`, `tests/application/*`, `tests/visualization-3d/telemetry-projection.test.mjs` | SV: mission phase validation, replay fingerprint repeatability/tamper detection, telemetry archive ordering/restoration, output-failure isolation, accepted-step association, frame/time preservation and projection determinism | Synthetic, explicit contract fixtures and deterministic replay comparisons | No external physical truth data is involved. No durable production persistence adapter, browser/desktop renderer, end-to-end operational workflow or real flight-data replay validation is established. |
 | Configuration and public API boundaries | `tests/configuration/mission-configuration.test.mjs` plus module-specific invalid-input tests | SV: schema-version rejection, required explicit values, SI/frame/time compatibility, provenance URL checks, invalid inertia/solver/vehicle inputs and Float64 overflow | Contract and negative-test oracles | Source URIs are metadata and are not fetched or authenticated. Configuration validation does not validate caller-supplied physical parameters against external evidence. |
@@ -102,6 +104,38 @@ A second case applies the proper +90° rotation about the body z axis, `Q(x,y,z)
 This is AV for the bounded point-stream term and SV for the public boundary; it is not model validation against measured exhaust data. White's Eqs. (3.53)–(3.54) explicitly include additional relative-acceleration terms for a non-inertial control volume. Those terms, translating/rotating control-volume balance, inlet streams, finite exit-plane profiles, swirl, pressure moments, internal propellant/nozzle angular momentum and coupling to the 6-DOF solver remain outside this evaluator and this test. The existing module test for moving aggregate-centre kinematics remains feature-owned; it is not represented here as an independent full-balance validation.
 
 
+
+## 2.3 Single-outlet rocket open-system angular-momentum balance — 2026-11-30
+
+**Production boundary:** `evaluateRocketOpenSystemAngularMomentumBalance` in `src/vehicle-models/open-system-angular-momentum-balance.ts`. The implementation and its module-owned boundary tests belong to Flight Physics. This V&V case is separate and does not change production behavior.
+
+The instantaneous equation under test, about the vehicle's instantaneous centre of mass and expressed in one fixed body basis, is
+
+`H_C = I_C omega + H_internal`
+
+`M_nonflux = I_C alpha + dot(I_C) omega + dot(H_internal) + omega x H_C + Phi_H,out`.
+
+The synthetic analytic case uses:
+
+- `I_C = [[4, 1, 0], [1, 3, 0], [0, 0, 2]] kg·m²` (symmetric positive definite; determinant 22 in the stated numerical units);
+- `dot(I_C) = [[0.5, 0.25, 0], [0.25, -0.5, 0], [0, 0, 0.2]] kg·m²/s`;
+- `omega = (1, -2, 0.5) rad/s`;
+- caller-supplied `H_internal = (0.5, -1, 2) kg·m²/s` and body-component rate `dot(H_internal) = (0.1, -0.2, 0.3) N·m`;
+- instantaneous centre `R = (0.5, -0.25, 0.75) m`, `Rdot = (0.1, 0.2, -0.1) m/s`;
+- nozzle centroid `p_exit = (2, -1, 1.75) m`, `pDot_exit = (0.3, 0.1, 0.2) m/s`, relative exit velocity `u = (3, 1, -2) m/s`, and outward flow `mdot = 0.4 kg/s`;
+- total mass 12 kg with supplied aggregate mass rate -0.4 kg/s, consistent with the one outlet for this fixture;
+- non-flux external moment `M_nonflux = (2, -1, 3) N·m`.
+
+The independent scalar calculation gives `r = p_exit - R = (1.5, -0.75, 1) m`, `rDot = pDot_exit - Rdot = (0.2, -0.1, 0.3) m/s`, and `omega x r = (-1.625, -0.25, 2.25) m/s`. Therefore the outlet-centroid velocity relative to the moving centre is `v = omega x r + rDot + u = (1.575, 0.65, 0.55) m/s`; `r x v = (-1.0625, 0.75, 2.15625) m²/s`; and `Phi_H,out = mdot (r x v) = (-0.425, 0.3, 0.8625) N·m`.
+
+The stored momentum is `H_C = I omega + H_internal = (2.5, -6, 3) kg·m²/s`; the body transport term is `omega x H_C = (-3, -1.75, -1) N·m`; and `dot(I) omega = (0, 1.25, 0.1) N·m`. Substitution yields `I alpha = (5.325, -0.6, 2.7375) N·m`, hence the independently solved angular acceleration is `alpha = (16.575/11, -7.725/11, 1.36875) rad/s²`. The test checks each intermediate output as well as the final solve, without calling production cross-product, matrix multiplication, inversion or mass-property aggregation helpers.
+
+A second test applies the proper rotation `Q(x,y,z) = (-y,x,z)` to every vector and transforms both inertia tensors by `Q I Q^T`. Every returned vector, including angular acceleration, must transform by the same Q. The comparison tolerance is 3e-12 relative to `max(1, |expected|)`; this is a Float64 arithmetic comparison tolerance for a closed-form algebraic case, not a physical uncertainty bound or measured model accuracy.
+
+The reference basis is the rocket control-volume moment theorem in Gantmacher & Levin's NACA TM 1255, combined with White's one-dimensional angular-momentum flux equation and the body-fixed transport derivative in Cline §13.17 (source register item 10; White is item 9). The case verifies an instantaneous equation evaluator with explicitly supplied source samples. It does **not** validate the physical origin of `H_internal` or its derivative: the cylindrical tank model does not yet provide them. It also does not validate pressure traction, finite exit-plane flow, swirl, inlets, multiple outlets, a non-CM origin or integration into 6-DOF propagation.
+
+The aggregate mass rate and outlet flow are consistent in this test, but the current evaluator does not enforce `massRate = -outgoingMassFlowRate`. Whether this invariant is mandatory for the declared single-outlet boundary must be resolved by the owning Flight Physics contract before treating arbitrary caller combinations as physically consistent. This remains an explicit evidence gap, not a silently assumed validation result.
+
 ## 3. Source register and traceability notes
 
 The sources below are suitable anchors for the specific claims stated. A source being listed does not mean every test in the matrix has already been tied to a source-derived datum.
@@ -119,6 +153,10 @@ The sources below are suitable anchors for the specific claims stated. A source 
 9. **One-dimensional control-volume angular-momentum flux.** Frank M. White, *Fluid Mechanics*, 4th ed., WCB/McGraw-Hill, 1999, ISBN 0-07-116848-6, §3.5 “The Angular-Momentum Theorem,” Eqs. (3.51)–(3.56), pp. 158–159. Eq. (3.51) defines angular momentum per unit mass as `r × V`; Eq. (3.56) gives the one-dimensional outlet sum `Σ_out (r × V)_out ṁ_out` minus the corresponding inlet sum. Eqs. (3.53)–(3.54) show additional relative-acceleration terms for non-inertial control volumes, which are not evaluated by the point-stream function. Bibliographic record: <https://books.google.com/books?id=fa_pAAAAMAAJ>; consulted text copy: <https://hydraulics.unibs.it/hydraulics/wp-content/uploads/2013/09/White_-_Fluid_mechanics%2C_4th_edition.pdf>.
 
 
+
+10. **Single-outlet rocket moment balance and rotating-basis derivative.** F. R. Gantmacher and L. M. Levin, *Equations of Motion of a Rocket*, NACA Technical Memorandum 1255, April 1950, translation of “Ob Uravneniakh Dvizhenia Rakety,” *Prikladnaya Matematika i Mekhanika*, Vol. XI, No. 3 (1947), NASA NTRS document 20050242072: <https://ntrs.nasa.gov/citations/20050242072>; complete public PDF: <https://ntrs.nasa.gov/api/citations/20050242072/downloads/20050242072.pdf>. Section 1, “Theorem of Momentum and Theorem of Moments,” pp. 2–8, defines the rocket control surface through the body exterior and nozzle exit and derives the moment balance about the centre of inertia; Section 2, “Reactive Forces,” pp. 8–10, discusses the reactive moment and pressure-related contributions. The report's rocket-specific derivation is context for the declared control-volume boundary; this test is a bounded single-point-stream algebraic case, not a reproduction of the report's complete variable-mass equations. Douglas Cline, *Variational Principles in Classical Mechanics*, Ch. 13, §13.17, “Euler’s equations of motion for rigid-body rotation,” online text last modified 2021-03-14: <https://phys.libretexts.org/Bookshelves/Classical_Mechanics/Variational_Principles_in_Classical_Mechanics_(Cline)/13:_Rigid-body_Rotation/13.17:_Eulers_equations_of_motion_for_rigid-body_rotation>. The section states `N = (dL/dt)_space = (dL/dt)_body + omega x L`; it is used only for the rotating-basis derivative. White's §3.5 Eq. (3.56), source-register item 9, supplies the one-dimensional outlet angular-momentum flux. None of these sources supplies a vehicle-specific internal-propellant angular-momentum history or pressure-moment dataset for Symulator.
+
+
 ## 4. Prioritized evidence gaps
 
 | Priority | Gap | Required closure evidence |
@@ -128,7 +166,7 @@ The sources below are suitable anchors for the specific claims stated. A source 
 | **P1** | IERS C04 tests do not pin real source records | Pin the selected C04 file version/date and SHA-256; add a small, licensed/redistributable set of exact official records with source line/columns, units and parser transformation recorded. |
 | **P1** | WGS 84 expected values lack an in-test source/version pointer | Record the NGA defining-parameter source/version and the precise parameter mapping; add independent forward/inverse reference coordinates with explicit latitude/longitude/height units and tolerances. |
 | **P2** | Physical vehicle models lack vehicle-specific validation datasets | Obtain an approved, provenance-complete vehicle/engine/aero/flight dataset and acceptance envelope before claiming predictive validation. Synthetic reference vehicles remain software fixtures only. |
-| **P2** | Complete variable-mass 6-DOF equations are not independently validated or integrated; the point-stream evaluator covers only one outlet's angular-momentum flux term | Derive the open-system translational/rotational equations, reference-origin transport and exhaust linear/angular momentum flux; validate conservation and limiting cases before integration. |
+| **P2** | Variable-mass 6-DOF remains unvalidated and unintegrated; the new balance is instantaneous, single-outlet and requires caller-supplied internal angular momentum/rate | Provide an independently derived tank/internal-flow model for `H_internal` and its body-axis rate, define mass-continuity consistency between aggregate mass rate and outlet flow, and validate coupled translational/rotational conservation before integration. |
 | **P2** | No quantified end-to-end uncertainty propagation or operational acceptance criteria | Define input/model uncertainty sources, propagation method, output metrics and approved acceptance criteria before any UQ/OQ claim. |
 
 ## 5. CI and measurement baseline
