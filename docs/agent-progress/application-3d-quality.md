@@ -370,3 +370,58 @@ Define and test explicit create/replace concurrency semantics for persisted miss
 ### Next open step
 
 Build the minimal interactive host around the now explicit application session contract. Keep mission authoring/validation, session lifecycle, telemetry inspection and save/reload as separate use cases; use the existing renderer-neutral poses only after a concrete renderer's frame, precision, camera and resource-lifecycle requirements are tested. Do not mark Phase 6 complete until the supported host exercises create/validate/run/pause/resume/inspect/save/reload end to end.
+
+
+## 2026-11-30 — read-only browser mission-result viewer
+
+### Implementation commit
+
+- Commit: eb1ac1cf2cf29d6d3c03c1455723a77933ad742c
+- Branch: feat/phase-1-deterministic-kernel
+- PR: #1 remains open and unmerged.
+- Scope: one read-only browser vertical slice over the existing versioned mission-result file and renderer-neutral telemetry contracts. No simulation-core, numerical-physics or public TypeScript domain API was changed.
+
+### Concrete changes
+
+- Added npm run visualize and a dependency-free Node HTTP host. It binds to 127.0.0.1, serves only named web assets, the canonical JSON serializer and compiled JavaScript modules, applies a restrictive CSP/security headers, and accepts only GET/HEAD. It has no upload, arbitrary file-read or write endpoint.
+- Added browser-side result decoding and validation: 256 MiB bound, fatal UTF-8/JSON decoding, version/format validation, canonical-JSON SHA-256 verification through Web Crypto, then the existing restoreMissionResultPayload and projectTelemetryArchive boundaries. The current view is replaced only after validation succeeds.
+- Added vehicle selection, exact archived-sample selection, SI-labelled telemetry channels, and a Canvas 2D orthographic projection of recorded 3D positions. Body axes use the existing active right-handed scalar-last Hamilton body-to-reference-frame quaternion. The plotted origin is translated to the first recorded position and labelled Δr = r(t) − r(t₀); frame axes and metre units remain explicit. Missing samples split segments and frame changes are rejected.
+- The viewer has no interpolation, extrapolation, physical calculation or wall-clock animation. Camera controls affect presentation only. The browser does not edit missions or run/pause/resume the solver.
+- Updated README.md, ARCHITECTURE.md, DEVELOPMENT.md and ROADMAP.md. Phase 6 remains open; no exit criterion was marked complete.
+
+### Files changed
+
+- web/index.html
+- web/mission-viewer.css
+- web/mission-viewer.js
+- web/mission-viewer-geometry.js
+- web/mission-result-loader.js
+- scripts/serve-mission-viewer.mjs
+- tests/application/mission-viewer-server.test.mjs
+- tests/visualization-3d/mission-result-loader.test.mjs
+- tests/visualization-3d/mission-viewer-geometry.test.mjs
+- package.json
+- README.md
+- ARCHITECTURE.md
+- DEVELOPMENT.md
+- ROADMAP.md
+
+### Verification evidence
+
+- Local: no local typecheck/build/test command was run because this execution had no repository checkout and could not resolve github.com for a local clone. No local result is claimed.
+- GitHub Actions push run: https://github.com/Lukasper42/Symulator/actions/runs/46501355108 — succeeded for commit eb1ac1cf2cf29d6d3c03c1455723a77933ad742c. The workflow's acceptance-policy/typecheck/build/test step passed; Node suite: 279 passed, 0 failed.
+- GitHub Actions pull-request run: https://github.com/Lukasper42/Symulator/actions/runs/46501364324 — succeeded for the same commit; Node suite: 279 passed, 0 failed.
+- Added 15 Node tests across loader integrity/strict decoding/domain restoration, projection axis direction/scale/determinism/error cases, and HTTP allow-list/loopback/method behavior.
+- Real-browser automation, visual snapshots, browser console inspection, keyboard-only workflow testing and automated/manual accessibility review were not run.
+
+### Sources and limitations
+
+- No external scientific reference values or new physical-model claims were introduced. The viewer consumes the repository's existing mission-result schema v1, canonicalJson serializer, mission payload validator, telemetry archive restorer, pose projector and quaternion rotation implementation.
+- SHA-256 is only the existing accidental-corruption check; it is not an authenticity signature or trust mechanism.
+- The Canvas 2D orthographic view is a minimal 3D data presentation, not a GPU/WebGL scene engine. It has no performance benchmark or accepted browser compatibility envelope.
+- The browser host is read-only. Mission authoring, browser-side execution, pause/resume, durable execution checkpoints, database/cloud storage and backup/retention remain unimplemented.
+- Browser-specific and accessibility acceptance gates remain open, so this viewer is not recorded as a fully accepted UI capability.
+
+### Next open step
+
+Add a real-browser end-to-end test and keyboard/accessibility verification for this viewer, including a real saved result file and failure/reload paths. Keep the Phase 6 mission-editor and execution-host work separate until those UI gates are evidenced.
