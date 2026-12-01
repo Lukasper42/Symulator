@@ -460,8 +460,8 @@ Add a real-browser end-to-end test and keyboard/accessibility verification for t
 
 ### Verification evidence at implementation commit
 
-- Local: `node --check` passed for the new fixture and browser-test script. A standalone Chromium 144.0.7559.96 DevTools Protocol smoke probe passed in this execution environment. The full repository typecheck/build/Node suite and the project-specific browser test were not run locally because this environment has no repository checkout and DNS resolution for `github.com` failed.
-- CI: pending for the implementation commit; actual push and PR Actions results will be added in a follow-up progress update.
+- Local: no repository checkout was available, so the project build, typecheck, Node suite and application-level browser test were not run locally. A standalone Chromium 144.0.7559.96 DevTools Protocol connection smoke probe passed; local browser policy blocked navigation to loopback/data URLs, so it was not treated as application-level evidence.
+- CI for final implementation commit `305b8fb13a5b30ba9478caac0596854f207e1f54`: [push run 46734437677](https://github.com/Lukasper42/Symulator/actions/runs/46734437677) and [PR run 46734453952](https://github.com/Lukasper42/Symulator/actions/runs/46734453952) both succeeded. Each run passed acceptance-policy checks, strict TypeScript typecheck, production build, all 283 Node tests (283 passed, 0 failed, 0 skipped), and the Chromium browser acceptance test (1 passed, 0 failed, 0 skipped).
 - The browser test uses the Chromium binary provided by the GitHub-hosted Ubuntu x64 runner; no third-party browser package, browser download action or paid service was added. Runner inventory source: https://github.com/actions/runner-images/releases.
 
 ### Sources and limitations
@@ -472,9 +472,20 @@ Add a real-browser end-to-end test and keyboard/accessibility verification for t
 
 ### Next open step
 
-Run and record the new Chromium CI gate. If it passes, the next application increment should be a real accessibility audit and visual-regression baseline or a separately scoped mission-authoring workflow; do not mark Phase 6 complete until create/validate/run/pause/resume/inspect/save/reload is exercised end to end.
+Final verification is recorded against `305b8fb13a5b30ba9478caac0596854f207e1f54`. The next application increment should be a separately scoped accessibility audit and visual-regression baseline or mission-authoring workflow; do not mark Phase 6 complete until create/validate/run/pause/resume/inspect/save/reload is exercised end to end.
 
 
 ### Browser harness adjustment — 2026-12-01
 
 The first Chromium runs exposed two test-harness issues, not application defects: the test initially acted before the module script finished initialization, and `DOM.setFileInputFiles` did not populate the file input in the GitHub runner's browser. The harness now waits for `document.readyState === "complete"` and the module's initialized status text, then assigns the generated file path to the actual browser file input through the DevTools Protocol. It observes the viewer's normal status transition and only dispatches input/change as a fallback if the browser did not dispatch the event. This exercises the browser File/arrayBuffer, UTF-8, Web Crypto, schema restore and UI path; it explicitly does not claim to test the native operating-system file chooser. The browser test's assertions completed on the preceding run, but cleanup initially failed because Chromium renderer processes retained profile files; cleanup now closes the browser and terminates the detached process group before retrying profile removal. Final CI for this adjustment is pending.
+
+
+### Final CI and repository state — 2026-12-01
+
+- Final implementation commit: `305b8fb13a5b30ba9478caac0596854f207e1f54` (`fix(tests): observe file-input processing before checking reset state`). The Chromium acceptance assertions completed, and cleanup now closes Chromium and terminates its detached process group before removing the temporary profile.
+- GitHub Actions push run: https://github.com/Lukasper42/Symulator/actions/runs/46734437677 — success.
+- GitHub Actions PR run: https://github.com/Lukasper42/Symulator/actions/runs/46734453952 — success.
+- Both workflows report the acceptance-policy, TypeScript/typecheck, production-build and full Node test steps successful; Node tests: 283 passed, 0 failed, 0 skipped. The new Chromium browser test: 1 passed, 0 failed, 0 skipped.
+- Intermediate CI attempts were not hidden: the first exposed an omitted byte-conversion helper in the refactored test fixture; subsequent runs exposed test timing around module initialization, file-input reset after the viewer consumes a selected file, and Chromium process-profile cleanup. Each was corrected, and the final two workflows passed on the same implementation commit.
+- PR #1 remains open and unmerged, targets `master`, and GitHub reports it mergeable. No merge or master update was performed.
+- The browser acceptance test uses CDP to set the temporary result path on the real file input. It verifies the page's normal file-change handling but does not open the native operating-system chooser dialog.
