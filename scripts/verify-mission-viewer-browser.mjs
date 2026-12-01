@@ -118,26 +118,18 @@ async function waitFor(client, expression, predicate, description, timeoutMs = 1
   throw new Error("Timed out waiting for " + description + "; last value: " + String(value));
 }
 
-async function queryBackendNodeId(client, selector) {
-  const document = await client.send("DOM.getDocument", { depth: -1 });
-  const selected = await client.send("DOM.querySelector", {
-    nodeId: document.root.nodeId,
-    selector,
-  });
-  if (!Number.isInteger(selected.nodeId) || selected.nodeId === 0) {
-    throw new Error("Browser element not found: " + selector);
-  }
-  const described = await client.send("DOM.describeNode", { nodeId: selected.nodeId });
-  if (!Number.isInteger(described.node?.backendNodeId)) {
-    throw new Error("Browser element has no stable backend node identifier: " + selector);
-  }
-  return described.node.backendNodeId;
-}
-
 async function selectLocalFile(client, path) {
-  const backendNodeId = await queryBackendNodeId(client, "#result-file");
+  const inputObject = await client.send("Runtime.evaluate", {
+    expression: "document.getElementById('result-file')",
+    returnByValue: false,
+  });
+  const objectId = inputObject.result?.objectId;
+  if (typeof objectId !== "string") {
+    throw new Error("The mission-result file input is not available in the active browser document.");
+  }
   const previousStatus = await evaluate(client, "document.getElementById('status').textContent");
-  await client.send("DOM.setFileInputFiles", { backendNodeId, files: [path] });
+  await client.send("DOM.setFileInputFiles", { objectId, files: [path] });
+  await client.send("Runtime.releaseObject", { objectId });
   const selectedName = await evaluate(client, "document.getElementById('result-file').files[0]?.name ?? null");
   if (selectedName !== basename(path)) {
     throw new Error("Chromium did not attach the selected local file to the file input.");
