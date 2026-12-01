@@ -105,6 +105,8 @@ The `mission-design` module provides `computeCircularHohmannTransfer`, a pre-fli
 
 The model is limited to a Newtonian single-primary two-body ellipse and two instantaneous tangential impulses. It does not construct or propagate a Cartesian trajectory, calculate orbit phase or launch windows, perform plane changes, model finite burns or vehicle/propellant capability, include perturbations, or propagate uncertainty. The caller must ensure that the gravitational-parameter source corresponds to the selected primary body and that the supplied frame is inertial. The calculation is independent of in-flight guidance/control and does not establish mission or vehicle feasibility. The request boundary snapshots each top-level and provenance property once. If an accessor or proxy trap throws while the request is inspected, the function returns `validation.failed` and retains the original exception in the domain error's `cause` rather than allowing it to escape the `Result` contract.
 
+The transfer-speed factors use the opposite apsis radius divided by the semi-major axis. Signed impulses use a rationalized square-root difference rather than subtracting rounded absolute speeds, preserving small but representable delta-v values for nearly equal distinct radii. At that limit, a reported transfer speed may round to the same Float64 value as its circular speed even though the separately calculated impulse remains nonzero.
+
 ## Dependency rules
 
 1. Import another module only through its public `index.ts` API. Never reach into a sibling module's internal implementation files.

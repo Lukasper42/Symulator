@@ -30,6 +30,14 @@ function request(
   };
 }
 
+function nextPositiveFloat64(value) {
+  const buffer = new ArrayBuffer(8);
+  const view = new DataView(buffer);
+  view.setFloat64(0, value);
+  view.setBigUint64(0, view.getBigUint64(0) + 1n);
+  return view.getFloat64(0);
+}
+
 function value(result) {
   assert.equal(result.ok, true, result.ok ? undefined : result.error.message);
   return result.value;
@@ -119,6 +127,43 @@ test("uniform radius scaling obeys delta-v and transfer-time dimensional scaling
     8,
     1e-12,
   );
+});
+
+test("near-equal circular radii retain representable impulses despite rounded transfer speeds", () => {
+  const initialRadius = 7_000_000;
+  const targetRadius = nextPositiveFloat64(nextPositiveFloat64(initialRadius));
+  const outward = value(computeCircularHohmannTransfer(request(initialRadius, targetRadius)));
+  const inward = value(computeCircularHohmannTransfer(request(targetRadius, initialRadius)));
+
+  assert.ok(targetRadius > initialRadius);
+  assert.ok(outward.transferSemiMajorAxis > initialRadius);
+  assert.ok(outward.transferSemiMajorAxis < targetRadius);
+  // The absolute transfer speed rounds to the same Float64 value as the
+  // circular speed, but the analytically rationalized impulse remains nonzero.
+  assert.equal(outward.departureTransferSpeed, outward.initialCircularSpeed);
+  assert.ok(Number(outward.departureDeltaV) > 0);
+  assert.ok(Number(outward.arrivalDeltaV) > 0);
+  assert.ok(Number(outward.totalDeltaVMagnitude) > 0);
+
+  const semiMajorAxis = initialRadius / 2 + targetRadius / 2;
+  const relativeRadiusDifference =
+    (targetRadius - initialRadius) / semiMajorAxis / 2;
+  const expectedDeparture =
+    Math.sqrt(Number(earthMu) / initialRadius) *
+    relativeRadiusDifference /
+    (Math.sqrt(targetRadius / semiMajorAxis) + 1);
+  const expectedArrival =
+    Math.sqrt(Number(earthMu) / targetRadius) *
+    relativeRadiusDifference /
+    (Math.sqrt(initialRadius / semiMajorAxis) + 1);
+  close(Number(outward.departureDeltaV), expectedDeparture, Math.abs(expectedDeparture) * 1e-14);
+  close(Number(outward.arrivalDeltaV), expectedArrival, Math.abs(expectedArrival) * 1e-14);
+
+  assert.equal(inward.direction, "inward");
+  assert.ok(Number(inward.departureDeltaV) < 0);
+  assert.ok(Number(inward.arrivalDeltaV) < 0);
+  close(Math.abs(Number(inward.departureDeltaV)), Number(outward.arrivalDeltaV), 1e-25);
+  close(Math.abs(Number(inward.arrivalDeltaV)), Number(outward.departureDeltaV), 1e-25);
 });
 
 test("identical inputs are deterministic and the returned plan is immutable", () => {

@@ -210,10 +210,11 @@ export function computeCircularHohmannTransfer(
   const initialCircularSpeed = Math.sqrt(initialSpeedSquared);
   const targetCircularSpeed = Math.sqrt(targetSpeedSquared);
 
-  // Vis-viva written as v = sqrt(mu/r) * sqrt(2 - r/a). The dimensionless
-  // factor avoids forming 2/r - 1/a, which is less well scaled for small r.
-  const departureFactor = 2 - initialRadius / semiMajorAxis;
-  const arrivalFactor = 2 - targetRadius / semiMajorAxis;
+  // At each transfer apsis, vis-viva reduces to the opposite circular
+  // radius divided by the transfer semi-major axis. This avoids cancellation
+  // in the equivalent expression 2 - r / a for nearly equal orbit radii.
+  const departureFactor = targetRadius / semiMajorAxis;
+  const arrivalFactor = initialRadius / semiMajorAxis;
   if (
     !Number.isFinite(departureFactor) ||
     departureFactor <= 0 ||
@@ -225,8 +226,17 @@ export function computeCircularHohmannTransfer(
 
   const departureTransferSpeed = initialCircularSpeed * Math.sqrt(departureFactor);
   const arrivalTransferSpeed = targetCircularSpeed * Math.sqrt(arrivalFactor);
-  const departureDeltaV = departureTransferSpeed - initialCircularSpeed;
-  const arrivalDeltaV = targetCircularSpeed - arrivalTransferSpeed;
+
+  // Rationalize sqrt(x) - 1 as (x - 1) / (sqrt(x) + 1). The direct
+  // transfer-speed subtraction can round a small, representable impulse to 0.
+  const signedRelativeRadiusDifference =
+    (targetRadius - initialRadius) / semiMajorAxis / 2;
+  const departureDeltaV =
+    initialCircularSpeed * signedRelativeRadiusDifference /
+    (Math.sqrt(departureFactor) + 1);
+  const arrivalDeltaV =
+    targetCircularSpeed * signedRelativeRadiusDifference /
+    (Math.sqrt(arrivalFactor) + 1);
   const direction: CircularHohmannTransferDirection =
     targetRadius > initialRadius ? "outward" : "inward";
   const directionSign = direction === "outward" ? 1 : -1;

@@ -141,3 +141,47 @@ Architecture contract update: `ARCHITECTURE.md`. This progress record is maintai
 - The calculator remains an ideal Newtonian single-primary, coplanar circular-orbit, two-instantaneous-impulse reference. It does not authenticate the gravitational-parameter provenance or inertial-frame declaration and does not establish vehicle feasibility.
 - Launch-window/phase-angle analysis and vehicle-coupled propellant trades remain blocked on traceable ephemerides, explicit frame/time/mission constraints and independently sourced vehicle/propulsion data.
 - Next mission-design work should address those prerequisites before adding targeting, optimization or performance trades.
+
+
+## 2026-12-01 — preserve small Hohmann impulses for near-equal radii
+
+### Repository inventory and task selection
+
+- Re-inspected the live `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, mission-design source/tests, PR #1, recent commits, branch head and actual push/PR CI.
+- Pre-change branch head: `5b6dc7fc65b798fdeaba3cf1a230190fbd2b33d2`; `master`: `12893ca8eef75056cf63b2ccb81a82dfe534f231`. The branch was 187 commits ahead and zero behind. PR #1 remained open, unmerged and targeted `master`.
+- Both pre-change workflows on the branch head succeeded. The push job log confirms `npm run verify`, acceptance-policy check, strict TypeScript typecheck, production build and **282 passed, 0 failed, 0 skipped**.
+- Selected one bounded numerical-correctness defect in the owned circular Hohmann reference calculator. No launch-window or vehicle-performance feature was started because the required traceable ephemerides, mission constraints and propulsion data are still absent.
+
+### Finding
+
+- For `r1 = 7,000,000 m` and `r2` two successive representable Float64 values above `r1`, the transfer semi-major axis is representable, but `2 - r1/a` rounds to exactly `1`. Subtracting the rounded transfer speed from the circular speed therefore produced a zero departure impulse, and the calculator rejected the distinct-radius request.
+- A standalone Node 22.16.0 IEEE-754 probe reproduced the cancellation: the old departure difference was `0 m/s`, while the rationalized analytic expression yielded approximately `5.019864127377542e-13 m/s`. This is a numerical representability defect, not evidence about physical orbit accuracy.
+
+### Implementation
+
+- Evaluate the departure and arrival vis-viva factors as the opposite apsis radius divided by the transfer semi-major axis.
+- Compute the signed radius difference relative to the semi-major axis and rationalize `sqrt(x) - 1` as `(x - 1) / (sqrt(x) + 1)` for each impulse. This avoids subtracting two rounded absolute speeds.
+- Add a regression test using two adjacent Float64 steps at a 7,000,000 m radius. It verifies nonzero outward impulses, inward sign/reversal symmetry, the representable semi-major axis, and the rationalized analytic reference values.
+- Preserve the existing absolute speed outputs and explicitly document that those values can round equal when a separately computed impulse is smaller than one speed ULP.
+- No flight-physics, GNC, mission-runner or external-data code changed.
+
+### Files
+
+- `src/mission-design/circular-hohmann-transfer.ts`
+- `tests/mission-design/circular-hohmann-transfer.test.mjs`
+- `ARCHITECTURE.md`
+- `docs/agent-progress/mission-design-analysis.md`
+
+### Verification
+
+- Standalone Node 22.16.0 numerical probe: passed; reproduced the old zero result and confirmed positive rationalized impulses in both directions.
+- Local package typecheck/build/full test suite: not run; this execution has no checked-out repository or installed project dependencies.
+- GitHub Actions for the implementation commit: pending at initial commit creation; results will be recorded in a follow-up progress-document update.
+- No browser, benchmark, propagated trajectory, ephemeris comparison, vehicle-performance analysis or physical validation was run.
+
+### Sources, limitations and next step
+
+- No external scientific reference or new physical parameter was introduced. The change follows algebraically from the existing Newtonian two-body vis-viva relation and the existing Earth test gravitational parameter.
+- The calculator remains an ideal single-primary, coplanar circular-orbit, two-instantaneous-impulse reference. It does not propagate a trajectory, calculate launch windows, include perturbations, estimate uncertainty, or establish vehicle/mission feasibility.
+- Launch-window/phase-angle analysis and vehicle-coupled propellant trades remain blocked on traceable ephemerides, explicit frame/time/mission constraints and independently sourced vehicle/propulsion data.
+- Next step: retain the analytical reference boundary until those prerequisites exist; do not infer a launch window or vehicle feasibility from this calculator.
