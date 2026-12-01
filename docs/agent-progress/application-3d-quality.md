@@ -489,3 +489,8 @@ The first Chromium runs exposed two test-harness issues, not application defects
 - Intermediate CI attempts were not hidden: the first exposed an omitted byte-conversion helper in the refactored test fixture; subsequent runs exposed test timing around module initialization, file-input reset after the viewer consumes a selected file, and Chromium process-profile cleanup. Each was corrected, and the final two workflows passed on the same implementation commit.
 - PR #1 remains open and unmerged, targets `master`, and GitHub reports it mergeable. No merge or master update was performed.
 - The browser acceptance test uses CDP to set the temporary result path on the real file input. It verifies the page's normal file-change handling but does not open the native operating-system chooser dialog.
+
+
+### Chromium startup robustness — 2026-12-01
+
+The final PR-triggered workflow passed, but one concurrent push-triggered run timed out while Chromium was creating its remote-debugging endpoint. The harness now asks Chromium for an OS-assigned debugging port (`--remote-debugging-port=0`) and reads the port from the browser-owned `DevToolsActivePort` file instead of reserving a port in Node (which has a close/rebind race). The startup deadline is 30 seconds. This is a test-harness reliability change only; final push/PR verification is pending.

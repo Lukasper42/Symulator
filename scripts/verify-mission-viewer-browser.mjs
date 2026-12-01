@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { accessSync, constants } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { spawn, spawnSync } from "node:child_process";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -27,29 +26,25 @@ function findBrowserBinary() {
   throw new Error("A Chromium-compatible browser is required. Set CHROME_BIN to its executable path.");
 }
 
-async function reservePort() {
-  const probe = createServer();
-  await new Promise((resolve, reject) => {
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", resolve);
-  });
-  const address = probe.address();
-  if (address === null || typeof address === "string") throw new Error("Could not reserve a Chromium debugging port.");
-  await new Promise((resolve, reject) => probe.close((error) => error ? reject(error) : resolve()));
-  return address.port;
-}
-
-async function waitForDevTools(port, browser, getStderr) {
-  const deadline = Date.now() + 15000;
+async function waitForDevTools(profileDirectory, browser, getStderr) {
+  const deadline = Date.now() + 30000;
   while (Date.now() < deadline) {
-    if (browser.exitCode !== null) throw new Error("Chromium exited before DevTools startup: " + getStderr());
+    if (browser.exitCode !== null) {
+      throw new Error("Chromium exited before DevTools startup: " + getStderr());
+    }
     try {
-      const response = await fetch("http://127.0.0.1:" + port + "/json/version");
-      if (response.ok) return await response.json();
-    } catch { /* Wait for Chromium's local endpoint. */ }
+      const activePort = await readFile(join(profileDirectory, "DevToolsActivePort"), "utf8");
+      const port = Number(activePort.split("\n", 1)[0]);
+      if (Number.isSafeInteger(port) && port > 0) {
+        const response = await fetch("http://127.0.0.1:" + port + "/json/version");
+        if (response.ok) return port;
+      }
+    } catch {
+      // Chromium creates DevToolsActivePort only after the remote-debugging endpoint is ready.
+    }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  throw new Error("Timed out waiting for Chromium DevTools: " + getStderr());
+  throw new Error("Timed out waiting for Chromium DevTools in " + profileDirectory + ": " + getStderr());
 }
 
 class CdpClient {
@@ -220,18 +215,18 @@ test("Chromium viewer loads persisted telemetry, supports keyboard controls and 
     tampered.payload.integration.statistics.acceptedSteps = 2;
     await writeFile(invalidPath, JSON.stringify(tampered), "utf8");
 
-    const debuggingPort = await reservePort();
+    const profileDirectory = join(directory, "chromium-profile");
     browser = spawn(browserBinary, [
       "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
       "--disable-background-networking", "--disable-extensions", "--no-first-run",
       "--no-default-browser-check", "--remote-allow-origins=*",
-      "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=" + debuggingPort,
-      "--user-data-dir=" + join(directory, "chromium-profile"), "about:blank",
+      "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
+      "--user-data-dir=" + profileDirectory, "about:blank",
     ], { stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
     browser.stderr.setEncoding("utf8");
     browser.stderr.on("data", (chunk) => { stderr = (stderr + chunk).slice(-8000); });
 
-    await waitForDevTools(debuggingPort, browser, () => stderr);
+    const debuggingPort = await waitForDevTools(profileDirectory, browser, () => stderr);
     const targetsResponse = await fetch("http://127.0.0.1:" + debuggingPort + "/json/list");
     assert.equal(targetsResponse.ok, true);
     const targets = await targetsResponse.json();
