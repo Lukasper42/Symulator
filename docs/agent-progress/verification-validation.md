@@ -172,3 +172,45 @@ Created an initial independent V&V matrix and source-traceability register at `d
 - Flight Physics to define and independently justify the internal propellant angular-momentum model and its body-axis rate, and to decide whether single-outlet mass continuity must be enforced at the public boundary.
 - After those inputs/contracts exist, V&V should add a coupled torque-free and known-moment conservation case before any six-DOF variable-mass integration.
 - The COESA primary-source reconciliation blocker recorded on 2026-11-28 remains with Flight Physics and was not changed in this run.
+
+
+## 2026-12-01 — persisted mission-result to browser-viewer round-trip
+
+### Live repository inventory and task selection
+
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, `package.json`, `.github/workflows/ci.yml`, PR #1, the development-branch HEAD, recent commits, the verification matrix, the persistence writer/reader, browser result loader/viewer, telemetry restoration/projection and their existing tests.
+- Pre-change branch HEAD: `269930fbb047bec64a059779b0a8d28919b48c45`; `master`: `12893ca8eef75056cf63b2ccb81a82dfe534f231`. PR #1 remained open, unmerged, targeted `master`, and GitHub reported it mergeable.
+- Four commits had landed since the previous V&V evidence commit. They added engineering acceptance policy, a read-only local browser mission-result viewer and its server/loader/geometry tests, plus a Flight Physics entry-blocker record for internal propellant angular momentum.
+- The latest pre-change push and PR workflows on the pre-change HEAD both succeeded: [push run 46598514737](https://github.com/Lukasper42/Symulator/actions/runs/46598514737) and [PR run 46598520299](https://github.com/Lukasper42/Symulator/actions/runs/46598520299). Their actual logs show `npm run verify`, quality-policy check, strict TypeScript typecheck, production build and **279 passed, 0 failed, 0 skipped**.
+- Existing persistence tests exercised the local writer/reader round-trip. Existing browser-loader tests exercised a separately synthesized version-1 envelope. No V&V test connected the exact bytes emitted by the production writer to the browser decoder, Web Crypto verification, domain restoration and telemetry projection.
+- Selected exactly one bounded task: add an independent cross-module software-verification case for that persisted-file-to-browser-viewer path, including a tampered-file rejection case. No application, persistence, telemetry, visualization or physical-model production implementation was changed.
+
+### Evidence delivered
+
+- Added `tests/verification/persisted-mission-result-browser-roundtrip.test.mjs`.
+- Updated `docs/verification/verification-matrix.md` to record the implemented local persistence/browser-viewer scope, the new integration evidence, the remaining real-browser acceptance gaps, and the precise variable-mass internal-flow entry blocker recorded by Flight Physics on 2026-12-01.
+- The happy-path case writes an actual version-1 file with `writeMissionResultFile`, reads its emitted bytes, decodes strict UTF-8 JSON with `decodeMissionResultBytes`, verifies the writer-produced canonical-payload SHA-256 through the browser loader's Web Crypto path, restores the mission/telemetry domain payload, and projects the restored archive into renderer-neutral frames.
+- The fixture uses two contiguous telemetry snapshots at the explicit mission start/end instants, one identified vehicle, an explicit reference frame, metre-valued positions and a scalar-last unit body-to-reference-frame quaternion. Assertions check the persisted digest, mission identity, integration endpoint, sequence, exact frame instants, vehicle identity/frame, positions and orientation.
+- The error-path case modifies the bytes of a writer-produced file without updating its digest. Browser restoration rejects the document with the SHA-256 integrity error before domain restoration/projection.
+- Test and matrix commit: `423f011178f59e6fbdb409cc6d5ba87e6498b074` (`test(vv): verify persisted result browser round-trip`).
+
+### Verification
+
+- Push CI [run 46625210348](https://github.com/Lukasper42/Symulator/actions/runs/46625210348): succeeded on `423f011178f59e6fbdb409cc6d5ba87e6498b074`. The actual job log confirms `npm run verify`, quality-policy check, strict TypeScript typecheck, production build, and **281 passed, 0 failed, 0 skipped**.
+- PR CI [run 46625218895](https://github.com/Lukasper42/Symulator/actions/runs/46625218895): succeeded on the same SHA with the same checks and **281 passed, 0 failed, 0 skipped**.
+- Local format, typecheck, build and test commands were not run because this execution used repository/GitHub Actions APIs without a checked-out local package runtime. `package.json` defines no formatter script.
+- The new test runs the browser loader module under Node with `node:crypto` Web Crypto. It is not a real-browser test. No browser automation, visual snapshot, keyboard-only review, accessibility scan, coverage measurement, benchmark, physical-model validation, flight-data replay, uncertainty campaign or operational qualification was run.
+
+### Sources and evidence basis
+
+- Project acceptance policy: `docs/quality/ENGINEERING-ACCEPTANCE-STANDARD.md`, §§6.11 (application/API integration) and 6.12 (persistence, telemetry and provenance), which require cross-module workflow and export/import/replay round-trip evidence.
+- Production boundaries inspected: `scripts/mission-result-store.mjs`, `scripts/persistence-json.mjs`, `web/mission-result-loader.js`, `web/mission-viewer.js`, `src/persistence/mission-result.ts`, and `src/visualization-3d/telemetry-projection.ts`.
+- Existing feature evidence inspected: `tests/persistence/mission-result-store.test.mjs`, `tests/visualization-3d/mission-result-loader.test.mjs`, `tests/visualization-3d/mission-viewer-geometry.test.mjs`, and `tests/application/mission-viewer-server.test.mjs`.
+- No external scientific reference is applicable to this software data-interchange test. Its oracle is the explicit version-1 file/schema contract and the declared synthetic telemetry fixture. The test checks consistency between Node SHA-256 output and the browser loader's Web Crypto verification; it is not an independent cryptographic known-answer test.
+
+### Limitations and next step
+
+- This is SV integration evidence only. SHA-256 detects accidental payload changes; it is not a signature, authenticity proof or authorization control. The local result adapter remains a create-only local-file adapter, not database/cloud backup or multi-host persistence.
+- The test does not execute a browser engine or exercise actual file-picker/UI state. Phase 6 still lacks real-browser end-to-end workflows, keyboard-only/manual focus review, automated accessibility scanning and visual regression evidence.
+- The variable-mass 6-DOF blocker remains: the static cylindrical liquid-column geometry and its mass-property rates do not determine the internal fluid velocity field, `H_internal` or its body-axis rate. The tank-outlet versus nozzle-exit control-volume boundary, retained feed/chamber/nozzle inventory and exact frame/time-bound flow state must be defined by the owning Flight Physics work area before V&V can add a physically meaningful coupled conservation case.
+- Next bounded V&V task: run real-browser file-load success/failure-preservation tests and accessibility review once a browser automation environment is part of the repository's supported CI workflow. Do not represent the current Node loader integration test as browser acceptance.
