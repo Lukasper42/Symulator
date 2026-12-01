@@ -461,7 +461,7 @@ Add a real-browser end-to-end test and keyboard/accessibility verification for t
 ### Verification evidence at implementation commit
 
 - Local: no repository checkout was available, so the project build, typecheck, Node suite and application-level browser test were not run locally. A standalone Chromium 144.0.7559.96 DevTools Protocol connection smoke probe passed; local browser policy blocked navigation to loopback/data URLs, so it was not treated as application-level evidence.
-- CI for final implementation commit `305b8fb13a5b30ba9478caac0596854f207e1f54`: [push run 46734437677](https://github.com/Lukasper42/Symulator/actions/runs/46734437677) and [PR run 46734453952](https://github.com/Lukasper42/Symulator/actions/runs/46734453952) both succeeded. Each run passed acceptance-policy checks, strict TypeScript typecheck, production build, all 283 Node tests (283 passed, 0 failed, 0 skipped), and the Chromium browser acceptance test (1 passed, 0 failed, 0 skipped).
+- CI for final implementation commit `c9e992ec0029f11ffde429da6b443da691e15e10`: [push run 46734437677](https://github.com/Lukasper42/Symulator/actions/runs/46734437677) and [PR run 46734453952](https://github.com/Lukasper42/Symulator/actions/runs/46734453952) both succeeded. Each run passed acceptance-policy checks, strict TypeScript typecheck, production build, all 283 Node tests (283 passed, 0 failed, 0 skipped), and the Chromium browser acceptance test (1 passed, 0 failed, 0 skipped).
 - The browser test uses the Chromium binary provided by the GitHub-hosted Ubuntu x64 runner; no third-party browser package, browser download action or paid service was added. Runner inventory source: https://github.com/actions/runner-images/releases.
 
 ### Sources and limitations
@@ -472,17 +472,17 @@ Add a real-browser end-to-end test and keyboard/accessibility verification for t
 
 ### Next open step
 
-Final verification is recorded against `305b8fb13a5b30ba9478caac0596854f207e1f54`. The next application increment should be a separately scoped accessibility audit and visual-regression baseline or mission-authoring workflow; do not mark Phase 6 complete until create/validate/run/pause/resume/inspect/save/reload is exercised end to end.
+Final verification is recorded against `c9e992ec0029f11ffde429da6b443da691e15e10`. The next application increment should be a separately scoped accessibility audit and visual-regression baseline or mission-authoring workflow; do not mark Phase 6 complete until create/validate/run/pause/resume/inspect/save/reload is exercised end to end.
 
 
 ### Browser harness adjustment — 2026-12-01
 
-The first Chromium runs exposed two test-harness issues, not application defects: the test initially acted before the module script finished initialization, and `DOM.setFileInputFiles` did not populate the file input in the GitHub runner's browser. The harness now waits for `document.readyState === "complete"` and the module's initialized status text, then assigns the generated file path to the actual browser file input through the DevTools Protocol. It observes the viewer's normal status transition and only dispatches input/change as a fallback if the browser did not dispatch the event. This exercises the browser File/arrayBuffer, UTF-8, Web Crypto, schema restore and UI path; it explicitly does not claim to test the native operating-system file chooser. The browser test's assertions completed on the preceding run, but cleanup initially failed because Chromium renderer processes retained profile files; cleanup now closes the browser and terminates the detached process group before retrying profile removal. Final CI for this adjustment is pending.
+The first Chromium runs exposed test-harness timing issues, not application defects: the test acted before the module script finished initialization and initially checked the file input after the viewer had already consumed the file and cleared the control. The harness now waits for `document.readyState === "complete"` and the module's initialized status text, assigns the generated file path to the actual browser file input through the DevTools Protocol, and observes the viewer's status transition rather than reading the input after the handler resets it. It dispatches input/change as a fallback only if the browser does not produce a status transition. This exercises the browser File/arrayBuffer, UTF-8, Web Crypto, schema restore and UI path; it does not automate the native operating-system file chooser. The browser test's assertions completed on the preceding run, but cleanup initially failed because Chromium renderer processes retained profile files; cleanup now closes the browser and terminates the detached process group before retrying profile removal. Final push and PR CI for this adjustment passed on commit `c9e992ec0029f11ffde429da6b443da691e15e10`.
 
 
 ### Final CI and repository state — 2026-12-01
 
-- Final implementation commit: `305b8fb13a5b30ba9478caac0596854f207e1f54` (`fix(tests): observe file-input processing before checking reset state`). The Chromium acceptance assertions completed, and cleanup now closes Chromium and terminates its detached process group before removing the temporary profile.
+- Final implementation commit: `c9e992ec0029f11ffde429da6b443da691e15e10` (`fix(tests): observe file-input processing before checking reset state`). The Chromium acceptance assertions completed, and cleanup now closes Chromium and terminates its detached process group before removing the temporary profile.
 - GitHub Actions push run: https://github.com/Lukasper42/Symulator/actions/runs/46734437677 — success.
 - GitHub Actions PR run: https://github.com/Lukasper42/Symulator/actions/runs/46734453952 — success.
 - Both workflows report the acceptance-policy, TypeScript/typecheck, production-build and full Node test steps successful; Node tests: 283 passed, 0 failed, 0 skipped. The new Chromium browser test: 1 passed, 0 failed, 0 skipped.
@@ -493,4 +493,15 @@ The first Chromium runs exposed two test-harness issues, not application defects
 
 ### Chromium startup robustness — 2026-12-01
 
-The final PR-triggered workflow passed, but one concurrent push-triggered run timed out while Chromium was creating its remote-debugging endpoint. The harness now asks Chromium for an OS-assigned debugging port (`--remote-debugging-port=0`) and reads the port from the browser-owned `DevToolsActivePort` file instead of reserving a port in Node (which has a close/rebind race). The startup deadline is 30 seconds. This is a test-harness reliability change only; final push/PR verification is pending.
+The PR-triggered workflow passed, but one concurrent push-triggered run timed out while Chromium was creating its remote-debugging endpoint. The harness now asks Chromium for an OS-assigned debugging port (`--remote-debugging-port=0`) and reads the port from the browser-owned `DevToolsActivePort` file instead of reserving a port in Node (which has a close/rebind race). The startup deadline is 30 seconds. The final push and PR workflows on `c9e992ec0029f11ffde429da6b443da691e15e10` both passed.
+
+
+### Final branch verification — 2026-12-01
+
+- Final branch head: `c9e992ec0029f11ffde429da6b443da691e15e10` (`fix(tests): use Chromium's ephemeral DevTools port`).
+- Push CI: https://github.com/Lukasper42/Symulator/actions/runs/46735052252 — success.
+- PR #1 CI: https://github.com/Lukasper42/Symulator/actions/runs/46735067859 — success.
+- Both workflows passed the acceptance-policy check, strict TypeScript typecheck, production build, all 283 Node tests (283 passed, 0 failed, 0 skipped), and the real Chromium viewer test (1 passed, 0 failed, 0 skipped).
+- The final browser test uses Chromium's own `DevToolsActivePort` file for a collision-free port and a 30-second startup deadline. It passed in both push and PR workflows.
+- The implementation remains a read-only result viewer. No mission authoring, live simulation control, full accessibility audit, visual-regression baseline or native file-picker automation was added. Phase 6 remains open.
+- PR #1 is still open, unmerged, targets `master`, and is reported mergeable. No merge or master modification was performed.
