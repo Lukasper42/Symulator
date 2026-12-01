@@ -154,18 +154,53 @@ async function pressKey(client, key, code, windowsVirtualKeyCode) {
   await client.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode });
 }
 
-async function stopBrowser(browser, client) {
-  client?.close();
-  if (browser === undefined || browser.exitCode !== null) return;
-  browser.kill("SIGTERM");
+async function waitForBrowserExit(browser, timeoutMs) {
+  if (browser.exitCode !== null) return;
   await new Promise((resolve) => {
-    const timeout = setTimeout(resolve, 2000);
-    browser.once("exit", () => { clearTimeout(timeout); resolve(); });
+    const timeout = setTimeout(() => {
+      browser.removeListener("exit", onExit);
+      resolve();
+    }, timeoutMs);
+    const onExit = () => {
+      clearTimeout(timeout);
+      resolve();
+    };
+    browser.once("exit", onExit);
   });
-  if (browser.exitCode === null) {
-    browser.kill("SIGKILL");
-    await new Promise((resolve) => browser.once("exit", resolve));
+}
+
+function signalBrowserProcessGroup(browser, signal) {
+  if (browser.pid === undefined) return;
+  try {
+    if (process.platform === "win32") browser.kill(signal);
+    else process.kill(-browser.pid, signal);
+  } catch (cause) {
+    if (typeof cause !== "object" || cause === null || !("code" in cause) || cause.code !== "ESRCH") {
+      throw cause;
+    }
   }
+}
+
+async function stopBrowser(browser, client) {
+  if (browser === undefined) {
+    client?.close();
+    return;
+  }
+  if (browser.exitCode === null) {
+    try {
+      await client?.send("Browser.close");
+    } catch {
+      // Chromium may close the DevTools socket before acknowledging Browser.close.
+    }
+    await waitForBrowserExit(browser, 3000);
+  }
+  signalBrowserProcessGroup(browser, "SIGTERM");
+  await waitForBrowserExit(browser, 2000);
+  if (browser.exitCode === null) {
+    signalBrowserProcessGroup(browser, "SIGKILL");
+    await waitForBrowserExit(browser, 2000);
+  }
+  client?.close();
 }
 
 test("Chromium viewer loads persisted telemetry, supports keyboard controls and preserves the last valid view on integrity failure", { timeout: 60000 }, async () => {
@@ -190,7 +225,7 @@ test("Chromium viewer loads persisted telemetry, supports keyboard controls and 
       "--no-default-browser-check", "--remote-allow-origins=*",
       "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=" + debuggingPort,
       "--user-data-dir=" + join(directory, "chromium-profile"), "about:blank",
-    ], { stdio: ["ignore", "ignore", "pipe"] });
+    ], { stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
     browser.stderr.setEncoding("utf8");
     browser.stderr.on("data", (chunk) => { stderr = (stderr + chunk).slice(-8000); });
 
@@ -264,6 +299,6 @@ test("Chromium viewer loads persisted telemetry, supports keyboard controls and 
     await stopBrowser(browser, client);
     listening.server.closeAllConnections();
     await new Promise((resolve, reject) => listening.server.close((error) => error ? reject(error) : resolve()));
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
