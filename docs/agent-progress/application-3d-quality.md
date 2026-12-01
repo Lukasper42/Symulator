@@ -425,3 +425,51 @@ Build the minimal interactive host around the now explicit application session c
 ### Next open step
 
 Add a real-browser end-to-end test and keyboard/accessibility verification for this viewer, including a real saved result file and failure/reload paths. Keep the Phase 6 mission-editor and execution-host work separate until those UI gates are evidenced.
+
+
+## 2026-12-01 — Chromium end-to-end acceptance for the local mission viewer
+
+### Repository inventory and selected work
+
+- Re-fetched `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, `package.json`, the viewer/server/loader/geometry code, the persisted-result round-trip test, the application and persistence boundaries, and PR #1 at branch head `d24a4532fd9acae50e8465d651e8959f785b749c`.
+- The branch ref matched that head. PR #1 was open, unmerged, targeted `master`, and GitHub reported it mergeable. The branch search returned only `feat/phase-1-deterministic-kernel`; PR review and inline review-thread lists were empty. GitHub's API exposes committed refs only, so no external checkout's uncommitted working tree can be inspected.
+- The two latest pre-change Actions runs for this head were push run [46716132494](https://github.com/Lukasper42/Symulator/actions/runs/46716132494) and PR run [46716143252](https://github.com/Lukasper42/Symulator/actions/runs/46716143252); both completed successfully. Their job steps confirm `npm run verify` passed the acceptance-policy check, strict TypeScript typecheck, production build and complete Node suite.
+- The prior viewer test `tests/verification/persisted-mission-result-browser-roundtrip.test.mjs` proved writer-to-browser-loader restoration in Node, but did not instantiate a browser. The next documented gap therefore remained a real browser file-selection and interaction test.
+- Selected one bounded integration/quality step: exercise the existing read-only viewer in real Chromium, including valid/tampered file selection, recorded telemetry, keyboard interaction and accessibility-tree semantics. No mission editor, renderer replacement or simulation-physics change was selected.
+
+### Implemented
+
+- Added a shared synthetic mission-result fixture with a recorded scalar telemetry channel and reused it in the writer-to-loader round-trip test.
+- Added `scripts/verify-mission-viewer-browser.mjs`, which launches a temporary headless Chromium profile, starts the actual loopback viewer, and drives the page over the local Chrome DevTools Protocol without adding an npm dependency.
+- The browser test selects a result written by `writeMissionResultFile`, checks SHA-256 restoration, mission summary, telemetry values and exact archived sample time, uses Home/Tab/Space keyboard input to operate the timeline and camera, and checks the accessibility tree for the labelled slider, camera buttons and status region.
+- The test then selects a payload-tampered file whose digest was not updated and verifies the error is surfaced while the previous mission and selected sample remain visible. Uncaught page exceptions fail the test.
+- Marked the sample-time readout as an atomic polite live region so keyboard-driven sample changes are announced. Added `npm run test:browser` and a dedicated Chromium CI step after `npm run verify`; the standard Node suite remains independent of a browser installation.
+- Updated `ARCHITECTURE.md`, `DEVELOPMENT.md` and `ROADMAP.md`. Phase 6 remains open; full accessibility audit, visual regression, cross-browser acceptance, mission authoring/execution UI and a dedicated 3D renderer remain outstanding.
+
+### Files changed
+
+- `.github/workflows/ci.yml`
+- `package.json`
+- `web/index.html`
+- `scripts/verify-mission-viewer-browser.mjs`
+- `tests/fixtures/mission-result.mjs`
+- `tests/verification/persisted-mission-result-browser-roundtrip.test.mjs`
+- `ARCHITECTURE.md`
+- `DEVELOPMENT.md`
+- `ROADMAP.md`
+
+### Verification evidence at implementation commit
+
+- Local: `node --check` passed for the new fixture and browser-test script. A standalone Chromium 144.0.7559.96 DevTools Protocol smoke probe passed in this execution environment. The full repository typecheck/build/Node suite and the project-specific browser test were not run locally because this environment has no repository checkout and DNS resolution for `github.com` failed.
+- CI: pending for the implementation commit; actual push and PR Actions results will be added in a follow-up progress update.
+- The browser test uses the Chromium binary provided by the GitHub-hosted Ubuntu x64 runner; no third-party browser package, browser download action or paid service was added. Runner inventory source: https://github.com/actions/runner-images/releases.
+
+### Sources and limitations
+
+- No new physical model, numerical reference value or scientific accuracy claim was introduced. The test consumes the existing mission-result schema v1, canonical JSON/SHA-256 writer, mission validator, telemetry archive restorer and telemetry-to-pose projection.
+- The browser check is one Chromium integration path. It does not constitute a WCAG audit, manual assistive-technology review, screenshot comparison, cross-browser matrix, or complete mission authoring/execution workflow.
+- SHA-256 remains an accidental-corruption check, not an authenticity signature. The synthetic fixture is wiring data, not a physical reference trajectory.
+
+### Next open step
+
+Run and record the new Chromium CI gate. If it passes, the next application increment should be a real accessibility audit and visual-regression baseline or a separately scoped mission-authoring workflow; do not mark Phase 6 complete until create/validate/run/pause/resume/inspect/save/reload is exercised end to end.

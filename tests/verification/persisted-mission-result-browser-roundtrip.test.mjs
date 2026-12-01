@@ -5,102 +5,12 @@ import { join } from "node:path";
 import { webcrypto } from "node:crypto";
 import test from "node:test";
 
-import {
-  createEpoch,
-  createTimeInstant,
-  identifier,
-} from "../../dist/foundation/index.js";
-import { createInMemoryTelemetryRecorder } from "../../dist/telemetry/index.js";
 import { writeMissionResultFile } from "../../scripts/mission-result-store.mjs";
 import {
   decodeMissionResultBytes,
   restoreMissionResultDocument,
 } from "../../web/mission-result-loader.js";
-import { missionDocument } from "../fixtures/mission-document.mjs";
-
-function value(result) {
-  assert.equal(result.ok, true, result.ok ? undefined : result.error.message);
-  return result.value;
-}
-
-function toArrayBuffer(bytes) {
-  return Uint8Array.from(bytes).buffer;
-}
-
-async function createPayload() {
-  const mission = missionDocument();
-  const epoch = value(createEpoch(
-    mission.body.simulation.epoch.iso8601,
-    mission.body.simulation.epoch.standard,
-  ));
-  const startAt = value(createTimeInstant(
-    epoch,
-    mission.body.simulation.startElapsedSeconds,
-  ));
-  const endAt = value(createTimeInstant(
-    epoch,
-    mission.body.simulation.endElapsedSeconds,
-  ));
-  const simulationId = identifier(mission.body.simulation.simulationId);
-  const scenarioId = identifier(mission.body.simulation.scenarioId);
-  const recorder = createInMemoryTelemetryRecorder(simulationId, scenarioId);
-
-  for (const [sequence, at] of [[0, startAt], [1, endAt]]) {
-    const published = await recorder.publish({
-      snapshot: {
-        simulationId,
-        scenarioId,
-        sequence,
-        state: {
-          at,
-          vehicles: [{
-            vehicleId: identifier("viewer-vehicle"),
-            at,
-            referenceFrame: identifier("earth-inertial"),
-            translationalState: {
-              position: { x: 1000 + sequence * 10, y: 20, z: 30 },
-              velocity: { x: 1, y: 0, z: 0 },
-            },
-            massProperties: {
-              mass: 100,
-              centerOfMass: { x: 0, y: 0, z: 0 },
-              inertiaTensor: {
-                m11: 1, m12: 0, m13: 0,
-                m21: 0, m22: 1, m23: 0,
-                m31: 0, m32: 0, m33: 1,
-              },
-            },
-            attitude: { x: 0, y: 0, z: 0, w: 1 },
-            angularVelocity: { x: 0, y: 0, z: 0 },
-          }],
-          extensions: {},
-        },
-      },
-      samples: [],
-    });
-    assert.equal(published.ok, true, published.ok ? undefined : published.error.message);
-  }
-
-  return {
-    missionDocument: mission,
-    integration: {
-      status: "completed",
-      finalAt: endAt,
-      statistics: {
-        acceptedSteps: 1,
-        rejectedSteps: 0,
-        derivativeEvaluations: 7,
-        eventEvaluations: 0,
-        eventRootIterations: 0,
-        lastAcceptedStepSeconds: endAt.elapsed - startAt.elapsed,
-        suggestedNextStepSeconds: endAt.elapsed - startAt.elapsed,
-        maximumObservedErrorNorm: 0,
-      },
-      detectedEventId: null,
-    },
-    telemetryArchive: recorder.archive(),
-  };
-}
+import { createMissionResultPayload } from "../fixtures/mission-result.mjs";
 
 async function withTemporaryDirectory(run) {
   const directory = await mkdtemp(join(tmpdir(), "symulator-vv-browser-roundtrip-"));
@@ -119,7 +29,7 @@ async function decodeFile(path) {
 test("writer-produced mission-result bytes restore through the browser loader and telemetry projection", async () => {
   await withTemporaryDirectory(async (directory) => {
     const path = join(directory, "mission-result.json");
-    const saved = await writeMissionResultFile(path, await createPayload());
+    const saved = await writeMissionResultFile(path, await createMissionResultPayload());
     const decoded = await decodeFile(path);
 
     assert.equal(decoded.ok, true, decoded.ok ? undefined : decoded.error.message);
@@ -145,13 +55,15 @@ test("writer-produced mission-result bytes restore through the browser loader an
     assert.equal(restored.value.visualizationFrames[0].entities[0].position.x, 1000);
     assert.equal(restored.value.visualizationFrames[1].entities[0].position.x, 1010);
     assert.equal(restored.value.visualizationFrames[1].entities[0].orientation.w, 1);
+    assert.equal(restored.value.mission.telemetryArchive.frames[1].samples[0].channelId, "altitude");
+    assert.equal(restored.value.mission.telemetryArchive.frames[1].samples[0].value.value, 1244);
   });
 });
 
 test("browser restoration rejects a modified writer-produced file before projecting telemetry", async () => {
   await withTemporaryDirectory(async (directory) => {
     const path = join(directory, "mission-result.json");
-    await writeMissionResultFile(path, await createPayload());
+    await writeMissionResultFile(path, await createMissionResultPayload());
 
     const document = JSON.parse(await readFile(path, "utf8"));
     document.payload.integration.statistics.acceptedSteps = 2;

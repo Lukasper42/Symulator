@@ -1,6 +1,6 @@
 # Roadmap
 
-This roadmap is a sequencing guide, not a claim that every listed capability already exists. Phases 1–5 are implemented and CI-verified for their explicitly documented supported scopes. Phase 6 has host-independent orchestration, a headless single-burn execution path, renderer-neutral pose projection, versioned local mission-result save/reload and a revisioned local mission-configuration repository. The deterministic mission-plan runner now supports in-process phase-boundary checkpoints; interactive six-DOF pause/resume, concrete UI, renderer and database/cloud persistence remain subsequent work.
+This roadmap is a sequencing guide, not a claim that every listed capability already exists. Phases 1–5 are implemented and CI-verified for their explicitly documented supported scopes. Phase 6 has host-independent orchestration, a headless single-burn execution path, renderer-neutral pose projection, versioned local mission-result save/reload and a revisioned local mission-configuration repository. The deterministic mission-plan runner now supports in-process phase-boundary checkpoints; interactive mission authoring/execution, a dedicated renderer and database/cloud persistence remain subsequent work.
 
 ## Phase 0 — Foundation (complete)
 
@@ -216,10 +216,18 @@ Exit condition: mission inputs, solver/model/data provenance, phase-boundary eve
 - The plotted origin is translated to the first recorded vehicle position and explicitly labelled as Δr = r(t) − r(t₀); axes remain parallel to the declared reference frame. Missing samples split path segments, frame changes are rejected, and no interpolation, extrapolation, physical calculation or wall-clock animation is performed.
 - Added Node tests for browser digest/schema/domain restoration, projection handedness/zoom/immutability and the static server's asset allow-list, loopback binding and method policy. No browser automation, visual snapshot, keyboard-only review or accessibility scan has yet been run; this increment does not satisfy the Phase 6 exit condition.
 
+### Implemented eighth increment — real-browser viewer acceptance
+
+- Added a dependency-free Chromium end-to-end acceptance script driven through the local Chrome DevTools Protocol; the project does not add a browser-automation package or production dependency.
+- The test starts the actual loopback host, creates a versioned result through the production file writer, selects it through the browser file input, and checks Web Crypto verification, mission summary, telemetry channel values and exact archived sample selection.
+- Keyboard input changes the selected sample and activates camera controls through normal Tab/Space behavior. Chromium's accessibility tree is checked for named camera buttons, the labelled sample slider and the status region; the sample-time output is announced as a polite atomic live region.
+- A second result with a changed payload and unchanged digest is rejected, and the previously displayed valid mission/sample remains unchanged. The browser test is a dedicated CI step after the ordinary typecheck/build/Node suite.
+- This is a focused Chromium integration and accessibility smoke gate only. It is not a WCAG audit, screenshot/visual-regression baseline or cross-browser acceptance. Phase 6 remains open.
+
 ### Remaining Phase 6 work
 
 - complete mission authoring and interactive execution in a supported host, including pause/resume and inspection of sampled telemetry;
-- add real-browser end-to-end, keyboard-only, accessibility-scan and visual regression tests for the browser viewer before treating the UI capability as accepted;
+- complete a manual keyboard-only review, automated accessibility scan, visual-regression baseline and cross-browser compatibility checks for the browser viewer;
 - select and integrate a 3D renderer based on tested coordinate, precision and performance requirements;
 - provide database/cloud storage and backup/retention, plus repository implementations beyond the mission-specific local file adapter;
 - add end-to-end tests that exercise the chosen host and real adapters.
