@@ -78,7 +78,7 @@ class CdpClient {
       const pending = this.pending.get(payload.id);
       if (pending === undefined) return;
       this.pending.delete(payload.id);
-      if (payload.error !== undefined) pending.reject(new Error(payload.error.message));
+      if (payload.error !== undefined) pending.reject(new Error(pending.method + ": " + payload.error.message));
       else pending.resolve(payload.result ?? {});
       return;
     }
@@ -93,7 +93,7 @@ class CdpClient {
   send(method, params = {}) {
     const id = ++this.nextId;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      this.pending.set(id, { method, resolve, reject });
       try { this.socket.send(JSON.stringify({ id, method, params })); }
       catch (cause) { this.pending.delete(id); reject(cause); }
     });
@@ -118,16 +118,25 @@ async function waitFor(client, expression, predicate, description, timeoutMs = 1
   throw new Error("Timed out waiting for " + description + "; last value: " + String(value));
 }
 
-async function queryNodeId(client, selector) {
+async function queryBackendNodeId(client, selector) {
   const document = await client.send("DOM.getDocument", { depth: -1 });
-  const result = await client.send("DOM.querySelector", { nodeId: document.root.nodeId, selector });
-  if (!Number.isInteger(result.nodeId) || result.nodeId === 0) throw new Error("Browser element not found: " + selector);
-  return result.nodeId;
+  const selected = await client.send("DOM.querySelector", {
+    nodeId: document.root.nodeId,
+    selector,
+  });
+  if (!Number.isInteger(selected.nodeId) || selected.nodeId === 0) {
+    throw new Error("Browser element not found: " + selector);
+  }
+  const described = await client.send("DOM.describeNode", { nodeId: selected.nodeId });
+  if (!Number.isInteger(described.node?.backendNodeId)) {
+    throw new Error("Browser element has no stable backend node identifier: " + selector);
+  }
+  return described.node.backendNodeId;
 }
 
 async function selectLocalFile(client, path) {
-  const nodeId = await queryNodeId(client, "#result-file");
-  await client.send("DOM.setFileInputFiles", { nodeId, files: [path] });
+  const backendNodeId = await queryBackendNodeId(client, "#result-file");
+  await client.send("DOM.setFileInputFiles", { backendNodeId, files: [path] });
 }
 
 async function pressKey(client, key, code, windowsVirtualKeyCode) {
