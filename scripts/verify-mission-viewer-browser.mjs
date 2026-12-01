@@ -217,8 +217,18 @@ test("Chromium viewer loads persisted telemetry, supports keyboard controls and 
     await client.send("DOM.enable");
     await client.send("Accessibility.enable");
     await client.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-    await client.send("Page.navigate", { url: "http://127.0.0.1:" + listening.port + "/" });
-    await waitFor(client, "document.title", (value) => value === "Symulator — Mission Result Viewer", "viewer document load");
+    const navigation = await client.send("Page.navigate", { url: "http://127.0.0.1:" + listening.port + "/" });
+    if (navigation.errorText !== undefined) {
+      throw new Error("Chromium could not navigate to the local viewer: " + navigation.errorText);
+    }
+    await waitFor(client, "document.title", (value) => value === "Symulator — Mission Result Viewer", "viewer document title");
+    await waitFor(client, "document.readyState", (value) => value === "complete", "viewer document load");
+    await waitFor(
+      client,
+      "document.getElementById('status').textContent",
+      (value) => value === "No result loaded. Open a saved mission-result JSON file to begin.",
+      "viewer module initialization",
+    );
 
     await selectLocalFile(client, validPath);
     const loadedStatus = await waitFor(client, "document.getElementById('status').textContent",
