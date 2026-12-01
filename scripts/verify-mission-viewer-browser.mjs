@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test from "node:test";
 
 import { writeMissionResultFile } from "./mission-result-store.mjs";
@@ -136,7 +136,25 @@ async function queryBackendNodeId(client, selector) {
 
 async function selectLocalFile(client, path) {
   const backendNodeId = await queryBackendNodeId(client, "#result-file");
+  const previousStatus = await evaluate(client, "document.getElementById('status').textContent");
   await client.send("DOM.setFileInputFiles", { backendNodeId, files: [path] });
+  const selectedName = await evaluate(client, "document.getElementById('result-file').files[0]?.name ?? null");
+  if (selectedName !== basename(path)) {
+    throw new Error("Chromium did not attach the selected local file to the file input.");
+  }
+
+  let changeObserved = false;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const currentStatus = await evaluate(client, "document.getElementById('status').textContent");
+    if (currentStatus !== previousStatus) {
+      changeObserved = true;
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  if (!changeObserved) {
+    await evaluate(client, "(() => { const input = document.getElementById('result-file'); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); return true; })()");
+  }
 }
 
 async function pressKey(client, key, code, windowsVirtualKeyCode) {
