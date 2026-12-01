@@ -119,33 +119,24 @@ async function waitFor(client, expression, predicate, description, timeoutMs = 1
 }
 
 async function selectLocalFile(client, path) {
-  const inputObject = await client.send("Runtime.evaluate", {
-    expression: "document.getElementById('result-file')",
-    returnByValue: false,
-  });
-  const objectId = inputObject.result?.objectId;
-  if (typeof objectId !== "string") {
-    throw new Error("The mission-result file input is not available in the active browser document.");
-  }
-  const previousStatus = await evaluate(client, "document.getElementById('status').textContent");
-  await client.send("DOM.setFileInputFiles", { objectId, files: [path] });
-  await client.send("Runtime.releaseObject", { objectId });
-  const selectedName = await evaluate(client, "document.getElementById('result-file').files[0]?.name ?? null");
-  if (selectedName !== basename(path)) {
-    throw new Error("Chromium did not attach the selected local file to the file input.");
-  }
-
-  let changeObserved = false;
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    const currentStatus = await evaluate(client, "document.getElementById('status').textContent");
-    if (currentStatus !== previousStatus) {
-      changeObserved = true;
-      break;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  if (!changeObserved) {
-    await evaluate(client, "(() => { const input = document.getElementById('result-file'); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); return true; })()");
+  const fileBytes = await readFile(path);
+  const encodedBytes = fileBytes.toString("base64");
+  const fileName = basename(path);
+  const expression = "(() => {" +
+    "const binary = atob(" + JSON.stringify(encodedBytes) + ");" +
+    "const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));" +
+    "const file = new File([bytes], " + JSON.stringify(fileName) + ", { type: 'application/json' });" +
+    "const transfer = new DataTransfer();" +
+    "transfer.items.add(file);" +
+    "const input = document.getElementById('result-file');" +
+    "input.files = transfer.files;" +
+    "input.dispatchEvent(new Event('input', { bubbles: true }));" +
+    "input.dispatchEvent(new Event('change', { bubbles: true }));" +
+    "return input.files[0]?.name ?? null;" +
+    "})()";
+  const selectedName = await evaluate(client, expression);
+  if (selectedName !== fileName) {
+    throw new Error("Chromium could not assign the generated File object to the mission-result input.");
   }
 }
 
@@ -247,7 +238,6 @@ test("Chromium viewer loads persisted telemetry, supports keyboard controls and 
     client.on("Runtime.exceptionThrown", (params) => pageErrors.push(params.exceptionDetails?.text ?? "Uncaught browser exception"));
     await client.send("Page.enable");
     await client.send("Runtime.enable");
-    await client.send("DOM.enable");
     await client.send("Accessibility.enable");
     await client.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     const navigation = await client.send("Page.navigate", { url: "http://127.0.0.1:" + listening.port + "/" });
