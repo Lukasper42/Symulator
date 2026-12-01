@@ -219,7 +219,7 @@ Exit condition: mission inputs, solver/model/data provenance, phase-boundary eve
 ### Implemented eighth increment — real-browser viewer acceptance
 
 - Added a dependency-free Chromium end-to-end acceptance script driven through the local Chrome DevTools Protocol; the project does not add a browser-automation package or production dependency.
-- The test starts the actual loopback host, creates a versioned result through the production file writer, assigns its bytes to a browser `File` through the real file input using `DataTransfer` (the native OS chooser is not automated), and checks Web Crypto verification, mission summary, telemetry channel values and exact archived sample selection.
+- The test starts the actual loopback host, creates a versioned result through the production file writer, assigns the saved path to the actual browser file input through the DevTools Protocol (the native OS chooser is not automated), and checks Web Crypto verification, mission summary, telemetry channel values and exact archived sample selection.
 - Keyboard input changes the selected sample and activates camera controls through normal Tab/Space behavior. Chromium's accessibility tree is checked for named camera buttons, the labelled sample slider and the status region; the sample-time output is announced as a polite atomic live region.
 - A second result with a changed payload and unchanged digest is rejected, and the previously displayed valid mission/sample remains unchanged. The browser test is a dedicated CI step after the ordinary typecheck/build/Node suite.
 - This is a focused Chromium integration and accessibility smoke gate only. It is not a WCAG audit, screenshot/visual-regression baseline or cross-browser acceptance. Phase 6 remains open.
