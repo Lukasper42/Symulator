@@ -287,3 +287,41 @@ Mission phases still schedule registered boundary events; they do not themselves
 - The checkpoint does not serialize private scenario/model registrations or pending event payloads and cannot survive process restart. Durable resume requires a kernel-owned checkpoint import/export contract with complete pending-event state and compatible model implementation identities.
 - This is not pause/resume for the separate asynchronous six-DOF single-burn application mission. That path needs a flight-dynamics resume boundary and accepted-state telemetry-history continuity.
 - Translational GNC remains blocked on an approved time-tagged trajectory source and an independent navigation measurement/estimator contract with uncertainty semantics and reference data. Vehicle-coupled TVC remains blocked on verified nozzle geometry and actuator parameters; variable-mass 6-DOF coupling remains a separate physics task.
+
+
+## 2026-12-01 — preserve exceptions at the public attitude GNC handoff
+
+**Inspected pre-change HEAD:** `770f8e7b9c6450094267ca588b7c5c0ccf31df2c`  
+**Implementation commit:** `5a0819e463648523f6a815d3f30533dffd27cbc1`
+
+### Live repository inventory and task selection
+
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, the current GNC/flight-dynamics/application source and tests, PR #1, branch HEAD, recent commit metadata and current Actions results.
+- PR #1 remains open, unmerged, and targeted at `master`. At task selection, the branch was `770f8e7b9c6450094267ca588b7c5c0ccf31df2c`; `master` was `12893ca8eef75056cf63b2ccb81a82dfe534f231`.
+- The pre-change HEAD's Push and Pull Request CI both succeeded: [push run 46625427639](https://github.com/Lukasper42/Symulator/actions/runs/46625427639) and [PR run 46625435490](https://github.com/Lukasper42/Symulator/actions/runs/46625435490).
+- The public `evaluateAttitudeControl` handoff validates vehicle/frame/time/provenance and navigation quality, but it directly reads JavaScript object properties. A caller-supplied getter or Proxy trap could throw through the documented `Result` boundary instead of producing a domain error.
+- The mission application already contains `createMissionExecutionSession` with `advanceUntil`, Dormand–Prince restart checkpoints and accepted-state telemetry continuity. It is an in-process, single-owner single-burn session; it does not provide durable restore, interruption of an in-flight slice, UI controls or physical mission transitions. This current code supersedes the older limitation in the 2026-11-29 entry that said the separate six-DOF application session had not yet been added.
+- Selected exactly one bounded GNC task: harden the public attitude handoff's exception boundary. No guidance law, navigation estimator, actuator model, flight equation or mission transition was changed.
+
+### Implemented
+
+- Wrapped the existing `evaluateAttitudeControl` validation/evaluation path so unexpected exceptions from accessors, Proxy traps or downstream evaluation are converted to stable `validation.failed` results.
+- Preserved the original thrown value in `DomainError.cause`; no fallback attitude, rate, frame, time or command is invented, and no exception is silently discarded.
+- Added regression tests for a throwing top-level guidance Proxy trap and a throwing nested navigation-quality getter. Both assert the stable error code and identity of the retained cause.
+- Updated `ARCHITECTURE.md` and `DEVELOPMENT.md` with the public error-boundary behavior.
+- Public function signature and all nominal GNC calculations remain unchanged. The protection applies to `evaluateAttitudeControl`; direct calls to lower-level regulator/TVC APIs were not modified in this increment.
+
+### Verification
+
+- Implementation commit Push CI: [run 46659119415](https://github.com/Lukasper42/Symulator/actions/runs/46659119415) — succeeded.
+- Implementation commit Pull Request CI: [run 46659129600](https://github.com/Lukasper42/Symulator/actions/runs/46659129600) — succeeded.
+- Both workflows completed the acceptance-policy, strict TypeScript typecheck, production build and Node.js test step. The Push log reports **282 passed, 0 failed, 0 skipped**.
+- Local format, typecheck, build and test commands were not run in this GitHub-API-only execution environment. `package.json` defines no dedicated formatter script.
+- No external scientific source was required: this is a JavaScript boundary/error-contract change. No physical equation, parameter, frame convention or accuracy claim changed.
+
+### Limitations and next step
+
+- This does not add translational guidance, a navigation estimator, covariance propagation, controller sampling/delay, actuator allocation or TVC-to-thrust coupling.
+- Translational GNC remains blocked until the project selects an authoritative, versioned time-tagged trajectory contract and a measurement/estimator contract with frame/time/latency, quality, covariance/uncertainty, provenance and independent reference data. The propagated six-DOF truth state must not be relabelled as a navigation estimate.
+- Vehicle-coupled TVC remains blocked on verified nozzle rotation geometry and vehicle-specific actuator characterization. Variable-mass six-DOF coupling remains owned by Flight Physics and requires its internal-flow/angular-momentum model and independent conservation references.
+- The in-process six-DOF application session is not durable crash recovery; the mission-plan checkpoint is likewise in-process. No persistent kernel runtime import/export contract is present.
