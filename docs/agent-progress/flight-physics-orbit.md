@@ -305,3 +305,57 @@
 - Define and validate a source model for the internal angular momentum and its body-axis rate for moving propellant in the selected tank model. Do not substitute zero for this term unless rigid co-rotation is justified by the model.
 - Then validate a coupled torque-free and known-moment variable-mass case against independent angular-momentum conservation, including the chosen outlet/control-surface convention, before any six-DOF integration change.
 - Extend to distributed or multiple outlet streams only with defensible exit-plane distributions and explicit inlet/outlet provenance.
+
+
+## 2026-12-01 — internal propellant angular momentum source: model-entry blocker
+
+**Base commit:** `1cb97f63802fad2e5f94627fa42daf8851fe6d11`  
+**Branch:** `feat/phase-1-deterministic-kernel`  
+**PR:** #1 remains open, unmerged, and targeted at `master`.  
+**Scope:** one vertical step — determine whether the existing cylindrical-tank model can produce the `InternalAngularMomentumSample` required by the single-outlet open-system balance without inventing fluid kinematics.
+
+### Repository inventory and priority
+
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, `src/vehicle-models/cylindrical-propellant-tank.ts`, `cylindrical-propellant-tank-state.ts`, `mass-properties.ts`, `exhaust-angular-momentum-flux.ts`, `open-system-angular-momentum-balance.ts`, `src/physics-models/rocket-engine.ts`, `src/flight-dynamics/six-dof-rocket-flight.ts`, and the corresponding tank/rate/open-system tests.
+- Remote branch head at inventory: `1cb97f63802fad2e5f94627fa42daf8851fe6d11`; `master` remained `12893ca8eef75056cf63b2ccb81a82dfe534f231`. PR #1 was open and unmerged. The PR metadata reported 182 commits ahead and zero behind at this inventory point.
+- Branch search returned only `feat/phase-1-deterministic-kernel`. Recent commits after the open-system balance added quality policy and a read-only mission-result viewer; no competing internal-propellant angular-momentum provider or tank-flow state was present in the branch tree.
+- The latest pre-change push and pull-request CI runs were both successful: [push run 46501598208](https://github.com/Lukasper42/Symulator/actions/runs/46501598208) and [PR run 46501615021](https://github.com/Lukasper42/Symulator/actions/runs/46501615021). Both executed `npm run verify`: quality-policy check, strict TypeScript typecheck, production build and Node suite (**279 passed, 0 failed**).
+- Repository/Actions APIs were used. A local checkout and uncommitted local working-tree changes were not observable; no claim is made about them.
+
+### Finding
+
+- `cylindrical-liquid-column-v1` is a static, uniform-density liquid-column geometry model. It defines mass, centroid and centroidal inertia for a planar free surface normal to the tank axis. Its source documentation explicitly excludes flow, slosh and acceleration-dependent free-surface motion.
+- `cylindrical-propellant-tank-state-v1` advances only fill fraction and mass under an externally supplied piecewise-constant mass-flow rate. Its derivative API supplies `massRate`, `centerOfMassRateBody` and `inertiaTensorRateBody`; it has no fluid velocity field, relative-flow state or angular-momentum state. The tank state also does not retain a `ReferenceFrameId`.
+- `evaluateRocketEngine` is a one-dimensional ideal fixed-nozzle operating-point model. It returns thrust and mass flow from fixed exhaust velocity, exit area and exit pressure. It has no feed-line, chamber or nozzle internal fluid inventory/velocity state.
+- `evaluatePointStreamExhaustAngularMomentumFlux` places the single outgoing stream at the nozzle exit. The open-system balance requires a separately supplied, time-tagged `InternalAngularMomentumSample`; the balance correctly does not infer that sample from mass-property rates.
+- `simulateSixDofRocketFlight` still declares a constant body-frame inertia tensor during a burn and evaluates `I * omegaDot = M - omega x (I * omega)`. Propellant mass flow changes the scalar mass state but is not coupled to variable inertia or the open-system balance.
+
+### Blocker — no physically justified internal-flow state
+
+The required source quantity is angular momentum relative to rigid-body co-rotation, not the propellant's rigid-body contribution already represented by the aggregate inertia:
+
+`H_internal^B = integral_V rho * (r x u_rel) dV`
+
+and the source must provide its body-component time derivative at the same explicit instant, epoch, time standard and body frame.
+
+A zero sample would assert `u_rel = 0` throughout the retained propellant/control volume (rigid co-rotation with no internal circulation or slosh). That is not established by the current geometric tank model during non-zero outflow, and it does not resolve the missing fluid storage/transport between the tank and the existing nozzle-exit control surface. A non-zero sample cannot be calculated from mass, centroid, inertia and their first derivatives alone: those quantities do not determine the internal velocity field.
+
+Therefore no provider, zero-default, six-DOF coupling or variable-inertia rotational change was implemented. Doing so now would silently select a control-volume boundary and fluid-motion model that the public contracts do not define.
+
+### Exact prerequisites for the next implementation
+
+1. **Control-volume boundary:** explicitly choose whether the vehicle control volume ends at the tank outlet or at the nozzle exit. If it ends at the nozzle exit, account for retained/feed-line/chamber/nozzle fluid and all relevant inlet/outlet boundary terms. If it ends at the tank outlet, make the outlet kinematics and the excluded engine/nozzle reaction convention consistent with that boundary.
+2. **Internal-flow model:** supply a validated distributed velocity/density field or a declared reduced-order state for retained liquid and any included feed/chamber/nozzle volume. State the no-slosh/free-surface and flow assumptions; do not infer them from the static cylinder geometry.
+3. **Kinematic contract:** bind the source to an explicit `ReferenceFrameId` and exact `TimeInstant`; derive both `H_internal` and its body-axis derivative under the selected moving-centre and rotating-body convention.
+4. **Independent verification:** test zero-flow co-rotation only as a declared limiting case, then compare non-zero-flow torque-free and known-moment cases against independent angular-momentum conservation/control-volume balances before any six-DOF integration change.
+
+### Verification and scientific scope
+
+- No production code or test was changed because the missing input is a physical state/model, not a numerical implementation detail.
+- Local format, typecheck, build and test commands were not run; no local checkout/runtime was available. `package.json` defines no formatter script.
+- The successful CI evidence above is for the pre-change head, not this blocker-documentation commit. This documentation-only change does not claim a new physical-model verification result.
+- No vehicle-specific parameters, empirical coefficients or reference values were introduced. Existing control-volume references retained from the preceding balance work are Frank M. White, *Fluid Mechanics*, 4th ed., §3.5, Eqs. 3.55–3.60 (https://hydraulics.unibs.it/hydraulics/wp-content/uploads/2013/09/White_-_Fluid_mechanics%2C_4th_edition.pdf) and Penn State ME 320, *Angular Momentum Control Volume Analysis*, Eq. 6-47 (https://www.me.psu.edu/cimbala/me320web_Fall_2012/pdf/Angular_momentum_CV_analysis.pdf). They support the control-volume accounting form, not a tank/nozzle velocity field for this vehicle.
+
+### Next open step
+
+Resolve the control-volume boundary and obtain the corresponding internal-flow state/assumptions. Only then implement a versioned tank/feed/nozzle internal-angular-momentum provider and independently validate its value and body-axis derivative. Keep the existing constant-inertia six-DOF solver unchanged until those entry criteria are met.
