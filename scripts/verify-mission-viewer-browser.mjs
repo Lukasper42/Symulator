@@ -192,11 +192,17 @@ async function stopBrowser(browser, client) {
     } catch {
       // Chromium may close the DevTools socket before acknowledging Browser.close.
     }
-    await waitForBrowserExit(browser, 3000);
   }
-  signalBrowserProcessGroup(browser, "SIGTERM");
-  await waitForBrowserExit(browser, 2000);
-  if (browser.exitCode === null) {
+  if (process.platform === "win32") {
+    if (browser.exitCode === null) browser.kill("SIGTERM");
+    await waitForBrowserExit(browser, 2000);
+    if (browser.exitCode === null) {
+      browser.kill("SIGKILL");
+      await waitForBrowserExit(browser, 2000);
+    }
+  } else {
+    signalBrowserProcessGroup(browser, "SIGTERM");
+    await new Promise((resolve) => setTimeout(resolve, 300));
     signalBrowserProcessGroup(browser, "SIGKILL");
     await waitForBrowserExit(browser, 2000);
   }
