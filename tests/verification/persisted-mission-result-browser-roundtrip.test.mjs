@@ -12,6 +12,10 @@ import {
 } from "../../web/mission-result-loader.js";
 import { createMissionResultPayload } from "../fixtures/mission-result.mjs";
 
+function toArrayBuffer(bytes) {
+  return Uint8Array.from(bytes).buffer;
+}
+
 async function withTemporaryDirectory(run) {
   const directory = await mkdtemp(join(tmpdir(), "symulator-vv-browser-roundtrip-"));
   try {
