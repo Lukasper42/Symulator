@@ -176,7 +176,10 @@ Architecture contract update: `ARCHITECTURE.md`. This progress record is maintai
 
 - Standalone Node 22.16.0 numerical probe: passed; reproduced the old zero result and confirmed positive rationalized impulses in both directions.
 - Local package typecheck/build/full test suite: not run; this execution has no checked-out repository or installed project dependencies.
-- GitHub Actions for the implementation commit: pending at initial commit creation; results will be recorded in a follow-up progress-document update.
+- Implementation commit: `18c8a22cbef07e61a025693f2bde8e09cc357690`.
+- Push CI [run 46715960853](https://github.com/Lukasper42/Symulator/actions/runs/46715960853) — succeeded.
+- PR CI [run 46715973307](https://github.com/Lukasper42/Symulator/actions/runs/46715973307) — succeeded.
+- Both actual job logs show `npm run verify`: acceptance-policy check, strict TypeScript typecheck, production build and complete Node suite — **283 passed, 0 failed, 0 skipped**.
 - No browser, benchmark, propagated trajectory, ephemeris comparison, vehicle-performance analysis or physical validation was run.
 
 ### Sources, limitations and next step
