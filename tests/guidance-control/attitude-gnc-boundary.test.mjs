@@ -220,3 +220,31 @@ test("rejects missing provenance and repeats deterministically without mutating 
     navigation: { estimatorModelVersion: "" },
   })).ok, false);
 });
+
+
+test("returns a validation Result and retains the original cause when request accessors throw", () => {
+  const topLevelCause = new Error("guidance accessor failed");
+  const topLevelRequest = new Proxy(input(), {
+    get(target, property, receiver) {
+      if (property === "guidance") throw topLevelCause;
+      return Reflect.get(target, property, receiver);
+    },
+  });
+  const topLevelResult = evaluateAttitudeControl(topLevelRequest);
+  assert.equal(topLevelResult.ok, false);
+  assert.equal(topLevelResult.error.code, "validation.failed");
+  assert.equal(topLevelResult.error.cause, topLevelCause);
+
+  const nestedCause = new Error("navigation quality accessor failed");
+  const nestedRequest = input();
+  Object.defineProperty(nestedRequest.navigation, "quality", {
+    configurable: true,
+    get() {
+      throw nestedCause;
+    },
+  });
+  const nestedResult = evaluateAttitudeControl(nestedRequest);
+  assert.equal(nestedResult.ok, false);
+  assert.equal(nestedResult.error.code, "validation.failed");
+  assert.equal(nestedResult.error.cause, nestedCause);
+});

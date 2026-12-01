@@ -85,7 +85,7 @@ The public guidance-control API separates one bounded attitude channel into thre
 - Navigation supplies an externally estimated body-to-inertial attitude and body-expressed angular rate at one TimeInstant, with estimator identity/version and explicit quality.
 - Control accepts only a valid navigation estimate sampled inside the guidance interval, with matching vehicle and frame identities and an identical epoch/time standard. It returns a timestamped body-frame ideal moment request, saturation flags and source provenance.
 
-The handoff is deterministic and stateless. It does not convert time standards, extrapolate stale estimates, generate a trajectory, implement a navigation estimator, schedule controller samples, or map body moments to TVC angles. Degraded and invalid navigation quality inhibit this controller entry point. The older fixed-attitude controller API remains available as the lower-level regulation primitive.
+The handoff is deterministic and stateless. It does not convert time standards, extrapolate stale estimates, generate a trajectory, implement a navigation estimator, schedule controller samples, or map body moments to TVC angles. Degraded and invalid navigation quality inhibit this controller entry point. The older fixed-attitude controller API remains available as the lower-level regulation primitive. If a JavaScript accessor or proxy throws while the public handoff inspects or evaluates a request, it returns `validation.failed` and retains the original thrown value in `error.cause`; the exception is not silently discarded.
 
 ## Phase 5 analysis and telemetry boundary
 

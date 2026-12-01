@@ -157,7 +157,7 @@ function isNavigationQuality(value: NavigationEstimateQuality): boolean {
  * validity interval. Vehicle identity, body/inertial frame identity and epoch
  * must match exactly; time standards are never converted implicitly.
  */
-export function evaluateAttitudeControl(
+function evaluateAttitudeControlRequest(
   input: AttitudeControlRequest,
 ): Result<AttitudeControlCommand, DomainError> {
   if (
@@ -271,4 +271,26 @@ export function evaluateAttitudeControl(
     commandedMomentBody: regulation.value.commandedMomentBody,
     saturatedAxes: regulation.value.saturatedAxes,
   }));
+}
+
+
+/**
+ * Public GNC handoff boundary. JavaScript callers may supply accessors or
+ * proxies despite the TypeScript contract; an exception during inspection or
+ * evaluation is returned with its original cause instead of escaping the
+ * Result-based API.
+ */
+export function evaluateAttitudeControl(
+  input: AttitudeControlRequest,
+): Result<AttitudeControlCommand, DomainError> {
+  try {
+    return evaluateAttitudeControlRequest(input);
+  } catch (cause) {
+    return err(Object.freeze({
+      name: "DomainError",
+      code: "validation.failed",
+      message: "Attitude GNC request could not be inspected or evaluated.",
+      cause,
+    }));
+  }
 }
