@@ -210,11 +210,14 @@ Architecture contract update: `ARCHITECTURE.md`. This progress record is maintai
 - Evaluate `pi * a^(3/2) / sqrt(mu)` with a multiplication order selected from the SI numeric magnitude of `a`, avoiding the overflow-prone intermediate `a / mu` while retaining final positive finite results.
 - Retain explicit rejection when required outputs are themselves zero or non-finite.
 - Added a regression case for the finite large-radius/small-`mu` calculation and a boundary case whose final transfer time is genuinely unrepresentable.
+- Follow-up test commit `4dce19fa3fe4c50d3dbd27ebe25d70e58debd262` also exercises the `a < 1 m` multiplication-order branch with `mu = Number.MIN_VALUE`, radii 0.05 m and 0.15 m: the direct `a / mu` intermediate overflows, while the final half-period remains finite.
 - No mission-runner, GNC, core flight-physics, vehicle parameter, model version, frame contract or orbital assumption changed.
 
 ### Implementation commit and files
 
 Implementation commit: `c1044beffd8fd2222f5d323bd1efa3c7133ff304`.
+
+Follow-up regression-test commit: `4dce19fa3fe4c50d3dbd27ebe25d70e58debd262`.
 
 - `src/mission-design/circular-hohmann-transfer.ts`
 - `tests/mission-design/circular-hohmann-transfer.test.mjs`
