@@ -403,3 +403,53 @@ Resolve the control-volume boundary and obtain the corresponding internal-flow s
 ### Next open step
 
 Define and independently validate a versioned internal-flow source for the selected control-volume boundary, including the retained fluid velocity field and any included feed/chamber/nozzle inventory. Keep the existing constant-inertia six-DOF solver unchanged until that source, moving-CoM moment arms and coupled regression cases are verified.
+
+
+## 2026-12-02 — current-head audit and open-system coupling gate
+
+**Inventory head:** `e39c4eeb564861e2def8890538e29596067ad0c1`  
+**Branch:** `feat/phase-1-deterministic-kernel`  
+**PR:** [#1](https://github.com/Lukasper42/Symulator/pull/1) remains open and unmerged, targeting `master`.  
+**Scope:** decide whether the variable-mass rotational-dynamics gap can advance from the bounded reference case to production six-DOF coupling.
+
+### Live repository state
+
+- Re-fetched the branch ref and PR metadata for this run. The branch head is `e39c4eeb564861e2def8890538e29596067ad0c1`; PR #1 points to the same head and remains open/unmerged.
+- The latest commit adds an executable axisymmetric cylindrical-tank / axial-point-outlet jet-damping reference to `tests/verification/rocket-open-system-angular-momentum-balance-reference.test.mjs`, together with this progress history. It does not change production equations or add an internal-flow provider.
+- The remote branch listing contains only `master` and `feat/phase-1-deterministic-kernel`; the open-PR search returns only PR #1. No separate remote branch or open PR for this model work is visible. Other agents' local, unpushed work cannot be inspected from GitHub.
+- The current `SixDofRocketFlightConfiguration` still declares a constant body-frame inertia tensor for each burn. Its 14-state vector contains propellant mass but no internal-flow state. Engine and aerodynamic application points are currently specified relative to the centre of mass.
+- The public `vehicle-models` APIs can evaluate cylindrical-liquid-column mass-property rates, aggregate (M, R, I) and their first derivatives, point-stream outlet flux, and a one-instant open-system balance. The balance explicitly requires a separately supplied, versioned `InternalAngularMomentumSample` and `ExternalMomentSample` at the same body frame and exact instant. Tank fill/mass geometry does not provide the retained-fluid velocity field.
+
+### Priority decision and technical blocker
+
+The latest axisymmetric test is a useful independent limiting-case check: for the declared symmetric, no-swirl internal-flow assumption it supplies zero relative-flow internal angular momentum and verifies the non-zero point-outlet jet-damping flux together with the changing aggregate inertia. It is intentionally test-only. It does not validate a general tank/feed/nozzle flow model.
+
+A production six-DOF coupling is therefore still blocked. A non-zero internal angular momentum and its body-axis derivative cannot be derived from total mass, centre of mass, inertia tensor, and their first derivatives alone; those moments do not uniquely determine the internal velocity field. Promoting the test's zero sample to a default production source would silently impose the no-swirl/no-relative-flow assumption on configurations for which it has not been established.
+
+Exact entry criteria before coupling:
+
+1. Select the control-volume boundary (tank outlet or nozzle exit) and define which feed-line, chamber and nozzle fluid inventory is retained. Make outlet kinematics, pressure traction and engine reaction accounting consistent with that boundary to avoid omitted or double-counted momentum transfer.
+2. Supply a validated distributed density/velocity field or a declared reduced-order internal-flow state for the retained fluid. State the free-surface, slosh, swirl, feed-flow and symmetry assumptions and their validity range.
+3. Provide a versioned source that returns both (H_\\text{int}^B) and its body-component derivative at the same explicit `ReferenceFrameId` and `TimeInstant`, including the selected moving-centre and rotating-body convention.
+4. Supply fixed-body-datum locations for engine and aerodynamic force application points so their moment arms can be recomputed relative to the instantaneous aggregate centre of mass; the present configuration stores only CoM-relative offsets.
+5. Independently verify non-zero-flow torque-free and known-moment cases, zero-flow recovery of the rigid-body Euler limit, and the coupled translational/rotational momentum balance before enabling the model in the adaptive ODE system.
+
+No production code was changed because these are missing physical state and boundary definitions, not numerical implementation details. The existing constant-inertia six-DOF baseline remains unchanged under its explicitly documented scope.
+
+### Verification evidence for the current head
+
+- Push CI: [run 46834471191](https://github.com/Lukasper42/Symulator/actions/runs/46834471191) — completed successfully on `e39c4eeb564861e2def8890538e29596067ad0c1`.
+- Pull-request CI: [run 46834479796](https://github.com/Lukasper42/Symulator/actions/runs/46834479796) — completed successfully on `e39c4eeb564861e2def8890538e29596067ad0c1`.
+- In both runs, the acceptance-policy / strict TypeScript / production build / Node test step and the real Chromium browser acceptance step completed successfully. This records workflow status only; no test count or physical-model validity is inferred from the step summary.
+- Local checkout and commands were not available. A read-only clone attempt failed because the execution environment could not resolve `github.com`; local `npm ci`, typecheck, build, Node tests and browser tests were not run.
+- `package.json` defines no dedicated formatter script. No physical vehicle comparison, feed/chamber/nozzle flow validation, variable-mass six-DOF integration, benchmark or flight/qualification assessment was run.
+
+### Sources and limitations
+
+- A. Nanjangud and F. O. Eke, “Angular momentum of free variable mass systems is partially conserved,” *Aerospace Science and Technology* (2018), DOI [10.1016/j.ast.2018.03.003](https://doi.org/10.1016/j.ast.2018.03.003); accepted manuscript: [QMRO](https://qmro.qmul.ac.uk/xmlui/bitstream/123456789/64182/2/Nanjangud%20Angular%20momentum%20of%20free%202018%20Accepted.pdf). Used for the control-volume angular-momentum form and the narrowly declared axisymmetric limiting case, not as a vehicle-specific internal-flow field.
+- Frank M. White, *Fluid Mechanics*, 4th ed., §3.5, Eqs. 3.55–3.60, and Penn State ME 320, *Angular Momentum Control Volume Analysis*, Eq. 6-47, support the general control-volume accounting form. They do not determine the flow distribution or boundary conditions for this vehicle.
+- The reference case excludes feed-line/chamber/nozzle inventory, finite exit profiles, swirl, slosh, off-axis flow, pressure-traction modelling and vehicle-specific engine reaction. Its passing software test is not a physical validation of those omitted effects.
+
+### Next open step
+
+Resolve the control-volume boundary and obtain an independently defensible internal-flow state/model with its validity assumptions. Then implement and verify the versioned internal-angular-momentum source. Keep six-DOF coupling blocked until the source, moving-CoM moment arms and coupled conservation regressions satisfy the entry criteria above.
