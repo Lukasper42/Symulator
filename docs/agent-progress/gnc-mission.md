@@ -325,3 +325,38 @@ Mission phases still schedule registered boundary events; they do not themselves
 - Translational GNC remains blocked until the project selects an authoritative, versioned time-tagged trajectory contract and a measurement/estimator contract with frame/time/latency, quality, covariance/uncertainty, provenance and independent reference data. The propagated six-DOF truth state must not be relabelled as a navigation estimate.
 - Vehicle-coupled TVC remains blocked on verified nozzle rotation geometry and vehicle-specific actuator characterization. Variable-mass six-DOF coupling remains owned by Flight Physics and requires its internal-flow/angular-momentum model and independent conservation references.
 - The in-process six-DOF application session is not durable crash recovery; the mission-plan checkpoint is likewise in-process. No persistent kernel runtime import/export contract is present.
+
+
+## 2026-12-02 — contain exceptions across all public GNC entry points
+
+**Inspected pre-change HEAD:** `3bb84f23659dd7958ec0e600f7c3b476a7e390ca`  
+**Implementation commit:** `5d1d9aebfd8ceaff23a8891808a7158c13c6221f`  
+**Documentation commit:** pending at time of this record
+
+### Finding and task selection
+
+- Re-read the current roadmap, architecture/development/user documentation, GNC and flight-dynamics source/tests, PR #1, branch head, recent commits and Actions.
+- The branch had advanced to `3bb84f23659dd7958ec0e600f7c3b476a7e390ca` (205 commits ahead of `master`, none behind). PR #1 remained open and unmerged.
+- The prior boundary hardening covered `evaluateAttitudeControl` only. The directly exported lower-level `evaluateAttitudeRegulationController` and `evaluateTvcGimbalActuator` still read caller-controlled object properties without an exception boundary. A throwing getter or Proxy trap could escape these functions despite their public `Result` return contracts.
+- No parallel branch or competing GNC implementation was found. Selected one bounded GNC integrity task: apply the same exception contract to both remaining public evaluators.
+
+### Implemented
+
+- Moved each existing calculation body behind a private request evaluator.
+- Wrapped both public exports so unexpected exceptions return immutable `DomainError` values with stable code `validation.failed`, preserving the original thrown value in `error.cause`.
+- Existing nominal calculations, domain validation, saturation behavior and public TypeScript signatures are unchanged. No fallback attitude, angular rate, gimbal angle or command is generated.
+- Added four regression cases: top-level Proxy access and nested throwing getters for the attitude regulator and TVC evaluator.
+- Updated `ARCHITECTURE.md` and `DEVELOPMENT.md` to state the common public GNC error-boundary contract.
+
+### Verification
+
+- Push CI for implementation commit: [run 46891772975](https://github.com/Lukasper42/Symulator/actions/runs/46891772975) — succeeded. The workflow completed acceptance-policy checks, strict TypeScript typecheck, production build, **288 Node tests (288 passed, 0 failed, 0 skipped)** and **1 Chromium browser acceptance test (1 passed)**.
+- Pull-request CI for the same implementation commit: [run 46891785487](https://github.com/Lukasper42/Symulator/actions/runs/46891785487) — succeeded with the same checks and test counts.
+- Local format/typecheck/build/test commands were not run; this execution used GitHub repository and Actions interfaces without a checked-out working tree. No dedicated formatter script is defined.
+- No external scientific source was required: this is JavaScript API-boundary hardening. No physical equation, parameter, frame convention, model version or accuracy claim changed.
+
+### Limitations and next step
+
+- Catching a thrown accessor/Proxy value does not and cannot roll back side effects deliberately performed by caller-provided getters or Proxy traps. The API does not invoke them more than required by its existing validation/calculation path.
+- Translational GNC remains blocked on an approved, versioned time-tagged trajectory contract and independent navigation measurement/estimator sources with frame, time, latency, quality, covariance/uncertainty, provenance and reference-data semantics. The propagated six-DOF truth state must not be relabelled as a navigation estimate.
+- Vehicle-coupled TVC remains blocked on verified nozzle rotation geometry and vehicle-specific actuator characterization. Variable-mass six-DOF coupling remains a separate Flight Physics task requiring an integrated internal-flow/angular-momentum model and independent conservation references.
