@@ -84,7 +84,7 @@ function rateForAxis(
  * Those are required before coupling the actuator to six-DOF thrust dynamics.
  * Parameter values must come from the modeled vehicle's actuator data.
  */
-export function evaluateTvcGimbalActuator(
+function evaluateTvcGimbalActuatorRequest(
   input: TvcGimbalActuatorInput,
 ): Result<TvcGimbalActuatorOutput, DomainError> {
   if (
@@ -131,4 +131,26 @@ export function evaluateTvcGimbalActuator(
     pitchRate: si.radiansPerSecond(pitchRate),
     yawRate: si.radiansPerSecond(yawRate),
   }));
+}
+
+
+/**
+ * Public boundary for the stateless TVC actuator derivative evaluator.
+ *
+ * Unexpected exceptions from JavaScript accessors or Proxy traps are returned
+ * as validation.failed, retaining the original thrown value for diagnosis.
+ */
+export function evaluateTvcGimbalActuator(
+  input: TvcGimbalActuatorInput,
+): Result<TvcGimbalActuatorOutput, DomainError> {
+  try {
+    return evaluateTvcGimbalActuatorRequest(input);
+  } catch (cause) {
+    return err(Object.freeze({
+      name: "DomainError",
+      code: "validation.failed",
+      message: "TVC actuator request could not be inspected or evaluated.",
+      cause,
+    }));
+  }
 }

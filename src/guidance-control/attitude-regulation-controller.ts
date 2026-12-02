@@ -159,7 +159,7 @@ function rotationVectorFromQuaternion(
  * actuator dynamics, sensor errors, flexible modes, delays, or a stability
  * guarantee for the complete rocket under disturbances and saturation.
  */
-export function evaluateAttitudeRegulationController(
+function evaluateAttitudeRegulationControllerRequest(
   input: AttitudeRegulationControllerInput,
 ): Result<AttitudeRegulationControllerOutput, DomainError> {
   if (
@@ -275,4 +275,26 @@ export function evaluateAttitudeRegulationController(
       z: commanded.z !== raw.z,
     }),
   }));
+}
+
+
+/**
+ * Public boundary for fixed-attitude regulation.
+ *
+ * Unexpected exceptions from JavaScript accessors or Proxy traps are returned
+ * as validation.failed, retaining the original thrown value for diagnosis.
+ */
+export function evaluateAttitudeRegulationController(
+  input: AttitudeRegulationControllerInput,
+): Result<AttitudeRegulationControllerOutput, DomainError> {
+  try {
+    return evaluateAttitudeRegulationControllerRequest(input);
+  } catch (cause) {
+    return err(Object.freeze({
+      name: "DomainError",
+      code: "validation.failed",
+      message: "Attitude controller request could not be inspected or evaluated.",
+      cause,
+    }));
+  }
 }

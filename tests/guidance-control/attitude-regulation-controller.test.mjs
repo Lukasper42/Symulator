@@ -176,3 +176,31 @@ test("controller rejects negative gains and singular or asymmetric inertia", () 
   }));
   assert.equal(asymmetricInertia.ok, false);
 });
+
+
+test("contains Proxy access exceptions at the public controller boundary", () => {
+  const cause = new Error("controller request proxy failed");
+  const request = new Proxy(input(), {
+    get(target, property, receiver) {
+      if (property === "target") throw cause;
+      return Reflect.get(target, property, receiver);
+    },
+  });
+  const result = evaluateAttitudeRegulationController(request);
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "validation.failed");
+  assert.equal(result.error.cause, cause);
+});
+
+test("preserves nested controller setting getter failures", () => {
+  const cause = new Error("controller settings getter failed");
+  const request = input();
+  Object.defineProperty(request.target.settings, "maximumMomentBody", {
+    configurable: true,
+    get() { throw cause; },
+  });
+  const result = evaluateAttitudeRegulationController(request);
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "validation.failed");
+  assert.equal(result.error.cause, cause);
+});

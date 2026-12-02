@@ -93,3 +93,31 @@ test("repeats deterministically for identical state, command and parameters", ()
   const second = value(evaluateTvcGimbalActuator(input()));
   assert.deepEqual(first, second);
 });
+
+
+test("contains Proxy access exceptions at the public TVC boundary", () => {
+  const cause = new Error("TVC request proxy failed");
+  const request = new Proxy(input(), {
+    get(target, property, receiver) {
+      if (property === "parameters") throw cause;
+      return Reflect.get(target, property, receiver);
+    },
+  });
+  const result = evaluateTvcGimbalActuator(request);
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "validation.failed");
+  assert.equal(result.error.cause, cause);
+});
+
+test("preserves nested TVC parameter getter failures", () => {
+  const cause = new Error("TVC maximum-rate getter failed");
+  const request = input();
+  Object.defineProperty(request.parameters, "maximumRate", {
+    configurable: true,
+    get() { throw cause; },
+  });
+  const result = evaluateTvcGimbalActuator(request);
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "validation.failed");
+  assert.equal(result.error.cause, cause);
+});
