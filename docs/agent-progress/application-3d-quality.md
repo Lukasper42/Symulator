@@ -505,3 +505,42 @@ The PR-triggered workflow passed, but one concurrent push-triggered run timed ou
 - The final browser test uses Chromium's own `DevToolsActivePort` file for a collision-free port and a 30-second startup deadline. It passed in both push and PR workflows.
 - The implementation remains a read-only result viewer. No mission authoring, live simulation control, full accessibility audit, visual-regression baseline or native file-picker automation was added. Phase 6 remains open.
 - PR #1 is still open, unmerged, targets `master`, and is reported mergeable. No merge or master modification was performed.
+
+
+## 2026-12-02 — application inventory and repository-wide verification blocker
+
+### Repository inventory (authoritative committed state)
+
+- Re-fetched `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, `package.json`, the application composition and mission-session code, mission configuration validation and CLI, local configuration/result persistence adapters, browser viewer assets, and the relevant application/viewer tests.
+- The branch ref `feat/phase-1-deterministic-kernel` was `597320fdeb4238b2959a9f75a90785b78ab7b1ff` (commit message: `docs(progress): record sub-metre transfer regression coverage`). PR #1 head matched that SHA. PR #1 is open, unmerged, targets `master`, and GitHub reports it mergeable; it contains 211 commits and 143 changed files. No submitted reviews, inline review threads or PR conversation comments were returned. The observed `master` head remained `12893ca8eef75056cf63b2ccb81a82dfe534f231`; no master ref was changed.
+- The branch search returned only `feat/phase-1-deterministic-kernel`. The GitHub API exposes committed refs only; it cannot establish whether a separate local checkout has uncommitted changes. A local clone attempt could not resolve `github.com`, so no local working tree was available for inspection or execution.
+- Phase 6 remains open. The roadmap exit condition still requires a supported host to create/validate a mission, run/pause/resume it, inspect telemetry, and save/reload results without data loss.
+
+### Current application capabilities and gaps
+
+- `createSimulationApplication` is a host-independent composition root for the deterministic kernel and optional telemetry/visualization output ports. The separate `createMissionExecutionSession` supports explicit `advanceUntil(TimeInstant)` slices for the asynchronous six-DOF mission use case; pausing means not requesting another slice, and the session is in-process/single-owner.
+- Mission configuration is schema-validated in the TypeScript configuration module. `npm run mission-config` provides local create/show/export/compare-and-swap replace operations. `npm run simulate -- <mission.json> <new-result.json>` executes a headless single-burn mission. `npm run visualize` serves the read-only local browser result viewer.
+- Mission results have a versioned schema-v1 local file envelope, SHA-256 accidental-corruption detection, bounded/validated restoration, create-only publication and no-overwrite behavior. Mission configuration persistence is a separate revisioned local-file adapter.
+- The browser viewer loads and verifies a saved result, displays archived telemetry and exact simulation-time samples, and renders recorded 3D positions/body axes through a Canvas 2D orthographic projection. It does not author missions, execute or control a simulation, interpolate samples, transform reference frames, or provide a GPU/WebGL scene engine.
+- Therefore the repository has useful executable headless and read-only viewer paths, but not yet the requested interactive mission editor and browser execution/pause/resume workflow. The existing session API is a suitable application boundary for a later host; it is not itself a UI.
+
+### Verification evidence at inventory head
+
+- GitHub Actions push run [46949214305](https://github.com/Lukasper42/Symulator/actions/runs/46949214305) and PR run [46948988370](https://github.com/Lukasper42/Symulator/actions/runs/46948988370), both for `597320fdeb4238b2959a9f75a90785b78ab7b1ff`, completed with **failure**.
+- In both runs, the acceptance-policy check, strict TypeScript typecheck, and production TypeScript build completed before the Node test suite. The suite reported **290 tests: 289 passed, 1 failed**. The failing assertion is `tests/mission-design/circular-hohmann-transfer.test.mjs:231`, test `derived Float64 overflow is reported instead of returning a non-finite plan`: for `gravitationalParameter: Number.MAX_VALUE`, initial radius `0.5`, and target radius `1`, the test expected `result.ok === false` but CI observed `true`.
+- The browser acceptance step was skipped because `npm run verify` failed in the preceding step. The earlier Chromium acceptance on ancestor commit `c9e992ec0029f11ffde429da6b443da691e15e10` passed in push run [46735052252](https://github.com/Lukasper42/Symulator/actions/runs/46735052252) and PR run [46735067859](https://github.com/Lukasper42/Symulator/actions/runs/46735067859); that is historical evidence, not a browser result for the current head.
+- Local: no format, typecheck, build, Node test, or browser command was run. The attempted read-only clone failed with DNS resolution error `Could not resolve host: github.com`. No local result is claimed.
+
+### Selected work, blocker and scope decision
+
+- The next application step was not implemented in this run. The current head is not green under the repository-wide verification gate, and the single failing test is in `mission-design`, outside this application/3D/persistence ownership area. Recent commits on the branch are actively changing that Hohmann implementation/test. Changing that subsystem here would cross the assigned work boundary and risk conflicting with its current owner.
+- The exact prerequisite is a corrected mission-design regression case or implementation, followed by successful push and PR `npm run verify` on a new branch head. The observed assertion alone does not establish whether the test input or the production result is wrong; that subsystem owner must resolve the intended Float64 range contract.
+- No application, persistence, renderer, or physics code was changed. No Phase 6 exit criterion was marked complete. No new physical-model claim or external scientific reference was introduced.
+
+### Next application step after the CI blocker is cleared
+
+Implement one bounded interactive mission-authoring slice on top of the existing schema-v1 validator and revisioned configuration repository. Keep the editor, execution-session host, telemetry presentation, and result persistence as separate adapters; do not add server write endpoints without an explicit loopback/CSRF threat model and tests. The full Phase 6 exit condition remains create/validate/run/pause/resume/inspect/save/reload end to end.
+
+- Inventory base commit: `597320fdeb4238b2959a9f75a90785b78ab7b1ff`.
+- Repository changes in this record: progress documentation only; no production implementation is claimed.
+- External sources: none used for this inventory; no new scientific values or equations were introduced.
