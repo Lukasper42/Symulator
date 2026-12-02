@@ -278,3 +278,25 @@ test("throwing request and provenance accessors return validation errors with th
   assert.equal(proxyResult.error.code, "validation.failed");
   assert.ok(proxyResult.error.cause instanceof TypeError);
 });
+
+
+test("large-radius transfer avoids intermediate speed-square underflow and time-ratio overflow", () => {
+  const plan = value(computeCircularHohmannTransfer(request(1e100, 2e100, {
+    gravitationalParameter: si.cubicMetersPerSecondSquared(1e-300),
+  })));
+
+  close(Number(plan.initialCircularSpeed), 1e-200, 1e-214);
+  close(Number(plan.targetCircularSpeed), 7.071067811865475e-201, 1e-214);
+  close(Number(plan.departureTransferSpeed), 1.1547005383792515e-200, 1e-214);
+  close(Number(plan.arrivalTransferSpeed), 5.7735026918962574e-201, 1e-214);
+  close(Number(plan.departureDeltaV), 1.5470053837925153e-201, 1e-215);
+  close(Number(plan.arrivalDeltaV), 1.2975651199692176e-201, 1e-215);
+  close(Number(plan.totalDeltaVMagnitude), 2.844570503761733e-201, 1e-215);
+  close(Number(plan.transferTime), 5.771474235728389e300, 6e286);
+
+  const unrepresentableTime = computeCircularHohmannTransfer(request(1e308, 1.5e308, {
+    gravitationalParameter: si.cubicMetersPerSecondSquared(Number.MIN_VALUE),
+  }));
+  assert.equal(unrepresentableTime.ok, false);
+  assert.equal(unrepresentableTime.error.code, "validation.failed");
+});

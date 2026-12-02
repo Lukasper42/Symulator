@@ -196,19 +196,19 @@ export function computeCircularHohmannTransfer(
     return err(invalid("The transfer semi-major axis is not representable at Float64 precision for these radii."));
   }
 
-  const initialSpeedSquared = gravitationalParameter / initialRadius;
-  const targetSpeedSquared = gravitationalParameter / targetRadius;
+  // Taking square roots before division avoids underflow in mu / r when
+  // the resulting circular speed is still representable as a Float64 value.
+  const squareRootMu = Math.sqrt(gravitationalParameter);
+  const initialCircularSpeed = squareRootMu / Math.sqrt(initialRadius);
+  const targetCircularSpeed = squareRootMu / Math.sqrt(targetRadius);
   if (
-    !Number.isFinite(initialSpeedSquared) ||
-    initialSpeedSquared <= 0 ||
-    !Number.isFinite(targetSpeedSquared) ||
-    targetSpeedSquared <= 0
+    !Number.isFinite(initialCircularSpeed) ||
+    initialCircularSpeed <= 0 ||
+    !Number.isFinite(targetCircularSpeed) ||
+    targetCircularSpeed <= 0
   ) {
-    return err(invalid("Circular-orbit speed squared is outside the positive finite Float64 range."));
+    return err(invalid("Circular-orbit speed is outside the positive finite Float64 range."));
   }
-
-  const initialCircularSpeed = Math.sqrt(initialSpeedSquared);
-  const targetCircularSpeed = Math.sqrt(targetSpeedSquared);
 
   // At each transfer apsis, vis-viva reduces to the opposite circular
   // radius divided by the transfer semi-major axis. This avoids cancellation
@@ -263,7 +263,14 @@ export function computeCircularHohmannTransfer(
   const departureDeltaVMagnitude = Math.abs(departureDeltaV);
   const arrivalDeltaVMagnitude = Math.abs(arrivalDeltaV);
   const totalDeltaVMagnitude = departureDeltaVMagnitude + arrivalDeltaVMagnitude;
-  const transferTimeSeconds = Math.PI * semiMajorAxis * Math.sqrt(semiMajorAxis / gravitationalParameter);
+  const semiMajorAxisRoot = Math.sqrt(semiMajorAxis);
+  // Evaluate pi * a^(3/2) / sqrt(mu) without forming a / mu. For a >= 1 m,
+  // both remaining factors are >= 1, so overflow in a / sqrt(mu) is final.
+  // For a < 1 m, multiply pi * a first; this avoids overflowing the ratio
+  // while retaining a representable result when the direct ratio underflows.
+  const transferTimeSeconds = semiMajorAxis >= 1
+    ? (semiMajorAxis / squareRootMu) * semiMajorAxisRoot * Math.PI
+    : (Math.PI * semiMajorAxis / squareRootMu) * semiMajorAxisRoot;
   if (
     !Number.isFinite(totalDeltaVMagnitude) ||
     totalDeltaVMagnitude <= 0 ||
