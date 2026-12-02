@@ -188,3 +188,49 @@ Architecture contract update: `ARCHITECTURE.md`. This progress record is maintai
 - The calculator remains an ideal single-primary, coplanar circular-orbit, two-instantaneous-impulse reference. It does not propagate a trajectory, calculate launch windows, include perturbations, estimate uncertainty, or establish vehicle/mission feasibility.
 - Launch-window/phase-angle analysis and vehicle-coupled propellant trades remain blocked on traceable ephemerides, explicit frame/time/mission constraints and independently sourced vehicle/propulsion data.
 - Next step: retain the analytical reference boundary until those prerequisites exist; do not infer a launch window or vehicle feasibility from this calculator.
+
+
+## 2026-12-02 — avoid intermediate overflow/underflow in Hohmann outputs
+
+### Repository inventory and task selection
+
+- Re-inspected the live `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, mission-design implementation/tests, PR #1, development-branch HEAD, recent commits and actual GitHub Actions state.
+- Pre-change branch HEAD: `c70fb49415f54cadcb05ee8bec5c0e946f733c78`; `master`: `12893ca8eef75056cf63b2ccb81a82dfe534f231`. The branch was 207 commits ahead and zero behind. PR #1 was open, unmerged and targeted `master`.
+- The pre-change push and PR workflows on `c70fb494...` both succeeded. Their job logs show the acceptance-policy check, strict TypeScript typecheck, production build, **288 Node tests (288 passed, 0 failed, 0 skipped)** and **1 Chromium browser acceptance test (1 passed)**.
+- Selected one bounded numerical-correctness defect in the owned circular Hohmann calculator. Launch-window, trajectory-targeting and vehicle-performance features remain out of scope because authoritative ephemerides, explicit mission frame/time constraints and independently sourced vehicle/propulsion inputs are not present.
+
+### Finding
+
+- For the finite SI inputs `mu = 1e-300 m^3/s^2`, `r1 = 1e100 m`, and `r2 = 2e100 m`, the prior intermediate `mu / r1` underflowed to zero and `a / mu` overflowed to infinity, although the requested circular speeds, signed impulses and Hohmann half-period are all positive finite Float64 values.
+- An independent 80-digit decimal calculation gives initial speed `1e-200 m/s`, target speed approximately `7.071067811865475244e-201 m/s`, departure impulse approximately `1.547005383792515290e-201 m/s`, arrival impulse approximately `1.297565119969217599e-201 m/s`, and transfer time approximately `5.771474235728387992e300 s`. This is a numerical range test, not a physical mission scenario or a sourced celestial-body parameter.
+
+### Implementation
+
+- Compute circular speeds as `sqrt(mu) / sqrt(r)`, avoiding the underflow-prone intermediate `mu / r`.
+- Evaluate `pi * a^(3/2) / sqrt(mu)` with a multiplication order selected from the SI numeric magnitude of `a`, avoiding the overflow-prone intermediate `a / mu` while retaining final positive finite results.
+- Retain explicit rejection when required outputs are themselves zero or non-finite.
+- Added a regression case for the finite large-radius/small-`mu` calculation and a boundary case whose final transfer time is genuinely unrepresentable.
+- No mission-runner, GNC, core flight-physics, vehicle parameter, model version, frame contract or orbital assumption changed.
+
+### Implementation commit and files
+
+Implementation commit: `c1044beffd8fd2222f5d323bd1efa3c7133ff304`.
+
+- `src/mission-design/circular-hohmann-transfer.ts`
+- `tests/mission-design/circular-hohmann-transfer.test.mjs`
+- `ARCHITECTURE.md`
+
+This progress-record update is a separate documentation commit.
+
+### Verification status
+
+- Independent Python IEEE-754 probe reproduced the old intermediate values (`mu/r1 = 0`, `a/mu = Infinity`) and confirmed the reordered expressions return finite positive outputs matching the 80-digit decimal reference to Float64 precision.
+- Local project typecheck/build/test and browser acceptance were not run: no repository checkout or installed project dependencies were available; a local GitHub clone attempt failed because the execution environment could not resolve `github.com`.
+- No GitHub Actions run had been created for implementation commit `c1044be...` at the time this record was written. The latest actual CI evidence remains the successful pre-change runs [push 46892151674](https://github.com/Lukasper42/Symulator/actions/runs/46892151674) and [PR 46892167978](https://github.com/Lukasper42/Symulator/actions/runs/46892167978). Those runs do not verify `c1044be...`; CI for the new commit remains unverified.
+- No dedicated formatter script is defined in `package.json`.
+
+### Sources, limitations and next step
+
+- No external scientific source or physical reference parameter was introduced. The change is an algebraic/numerical evaluation of the existing two-body circular-speed, vis-viva and Hohmann half-period expressions.
+- The model remains an ideal Newtonian single-primary, coplanar circular-orbit, two-instantaneous-impulse reference. It does not propagate a Cartesian trajectory, calculate launch windows, include perturbations, estimate uncertainty or establish vehicle/mission feasibility.
+- Next step: obtain an actual CI run on the implementation commit before treating this change as fully verified; continue to require traceable ephemerides, mission frame/time contracts and sourced vehicle/propulsion data before adding higher-fidelity mission design.
