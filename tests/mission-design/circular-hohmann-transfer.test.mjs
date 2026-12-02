@@ -300,3 +300,17 @@ test("large-radius transfer avoids intermediate speed-square underflow and time-
   assert.equal(unrepresentableTime.ok, false);
   assert.equal(unrepresentableTime.error.code, "validation.failed");
 });
+
+
+test("sub-metre transfer avoids time-ratio overflow when the final period is finite", () => {
+  const plan = value(computeCircularHohmannTransfer(request(0.05, 0.15, {
+    gravitationalParameter: si.cubicMetersPerSecondSquared(Number.MIN_VALUE),
+  })));
+
+  close(Number(plan.transferSemiMajorAxis), 0.1, 1e-17);
+  close(Number(plan.initialCircularSpeed), 9.940479322862118e-162, 1e-175);
+  close(Number(plan.targetCircularSpeed), 5.739138412928352e-162, 1e-175);
+  close(Number(plan.departureDeltaV), 2.2340717469873965e-162, 1e-175);
+  close(Number(plan.arrivalDeltaV), 1.6809547229785143e-162, 1e-175);
+  close(Number(plan.transferTime), 4.469485619209705e160, 5e146);
+});
