@@ -544,3 +544,43 @@ Implement one bounded interactive mission-authoring slice on top of the existing
 - Inventory base commit: `597320fdeb4238b2959a9f75a90785b78ab7b1ff`.
 - Repository changes in this record: progress documentation only; no production implementation is claimed.
 - External sources: none used for this inventory; no new scientific values or equations were introduced.
+
+
+## 2026-12-03 — G2 adversarial physics audit and renewed verification gate
+
+### Repository inventory
+
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, `package.json`, this progress record, the Hohmann-transfer regression test and the newly committed G2 adversarial audit.
+- Current branch/PR head: `123c84564d3844f94e573c9207c551bf3213be8e`; parent: `b78a9eb89180e853a725d14f7553a83931fee6e5`. PR #1 remains open, unmerged, targets `master` at `12893ca8eef75056cf63b2ccb81a82dfe534f231`; GitHub reports mergeable but unstable. PR reports 213 commits and 144 changed files.
+- The current head adds only `docs/agent-reviews/grok/adversarial-audit.md` (94 lines); it does not change application, renderer, persistence or simulation implementation. GitHub's committed refs cannot establish whether a separate checkout has uncommitted changes.
+
+### Application ownership decision
+
+- Phase 6 has a headless mission runner, revisioned configuration store, versioned result file store, read-only local viewer and in-process mission-session slicing. The viewer is not an interactive mission editor or live simulation controller. The full create/validate/run/pause/resume/inspect/save/reload acceptance path remains open.
+- No UI/editor increment was started. Two higher-priority gates remain: current repository-wide CI failure and a newly recorded P1 physics-model limitation in 6-DOF rotational dynamics.
+
+### New P1 physics finding — not implemented
+
+- The G2 audit identifies that the production 6-DOF solver retains a constant body-frame inertia tensor and classical Euler rigid-body equation during a burn, while the repository's open-system angular-momentum balance and exhaust angular-momentum flux primitives are not coupled into that solver.
+- For spinning burns with nonzero propellant flow and relevant nozzle/centre-of-mass offsets, the audit identifies omitted inertia-rate and exhaust angular-momentum-flux contributions. The current model must remain explicitly bounded to its constant-inertia approximation; no broader rotational-dynamics validity is claimed.
+- The audit recommends an isolated coupling prototype and independent jet-damping reference case, but also explicitly says not to integrate before the G1 acceptance criteria are met. Those criteria/reference artefacts were not present in the inspected G2 document. No production physics change was made and no unverified equation was introduced.
+
+### Current CI evidence
+
+- Push workflow for this exact head: [run 47135643756](https://github.com/Lukasper42/Symulator/actions/runs/47135643756) — failure.
+- PR workflow for this exact head: [run 47135661676](https://github.com/Lukasper42/Symulator/actions/runs/47135661676) — failure.
+- In both runs, checkout, Node setup and locked dependency installation succeeded; the combined acceptance-policy/typecheck/build/test step failed; Chromium acceptance was skipped. The preceding inventory recorded the Hohmann-transfer overflow regression at `tests/mission-design/circular-hohmann-transfer.test.mjs:231` (289/290 tests). Current check-run metadata confirms failure of the same aggregate step but does not expose fresh test output through the available read interface; the exact failing assertion on this new head is therefore not independently re-asserted here.
+- Local format, typecheck, build, Node tests and browser tests were not run. No local clone was available.
+
+### Scope, constraints and next step
+
+- No application or physics production code changed. No roadmap completion state changed. No merge, force-push, history rewrite or master update was performed.
+- First prerequisite: the mission-design owner must resolve the failing Float64 overflow regression and restore green push + PR verification on a new head.
+- Obtain and review the referenced G1 acceptance criteria plus an independent analytical jet-damping reference case. Only then select a separately bounded 6-DOF open-system coupling step; retain the current constant-inertia model as a separately identified approximation until a validated replacement exists.
+- The application editor remains deferred until the P0/P1 correctness gates are cleared.
+
+### Sources
+
+- Repository audit: `docs/agent-reviews/grok/adversarial-audit.md` at `123c84564d3844f94e573c9207c551bf3213be8e`.
+- CI: runs [47135643756](https://github.com/Lukasper42/Symulator/actions/runs/47135643756) and [47135661676](https://github.com/Lukasper42/Symulator/actions/runs/47135661676).
+- No external scientific reference values were added or relied upon in this inventory.
