@@ -98,7 +98,6 @@ Implement a headless application adapter that maps the validated configuration t
 ## 2026-11-24 — Headless mission execution and telemetry export
 
 ### Repository inventory
-
 - Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, mission configuration, the six-DOF model, point-mass gravity, telemetry recorder/contracts, application composition and related tests on `feat/phase-1-deterministic-kernel`.
 - Branch head before this change: `61bb5f59950b358a4496fb8870974d9e8fcd2aa4`. The preceding commits include the time-tagged attitude GNC boundary and a documentation-only progress update.
 - PR #1 is open, targets `master`, is unmerged and GitHub reports it mergeable.
@@ -197,7 +196,6 @@ Build a renderer-neutral trajectory projection from the accepted telemetry archi
 - It rejects duplicate vehicle IDs within a frame, non-finite position data, malformed archive sequences and vehicle/snapshot time mismatches. It does not swap axes, transform frames, interpolate, resample, extrapolate, read wall-clock time, or invent an orientation.
 - Clarified the body-to-reference-frame attitude convention on `VehicleState` and `VisualEntity`, and documented the adapter in ARCHITECTURE.md, DEVELOPMENT.md, README.md and the Phase 6 roadmap. Phase 6 remains open.
 - Added eight visualization projection tests and extended the headless mission integration test to assert that every accepted-step telemetry frame maps to the matching pose/time/frame.
-
 ### Commits
 
 - Initial projection implementation and documentation: `c748d2694ec07efe56a1bc1e132fa929cfe81e12`.
@@ -297,7 +295,6 @@ Define and test explicit create/replace concurrency semantics for persisted miss
 - The commit is on feat/phase-1-deterministic-kernel and within existing PR #1. master was not modified.
 
 ### Verification
-
 - Push CI: https://github.com/Lukasper42/Symulator/actions/runs/46181487760 — succeeded.
 - Pull-request CI: https://github.com/Lukasper42/Symulator/actions/runs/46181492539 — succeeded.
 - Both workflows ran npm run verify: strict TypeScript typecheck, production build and complete Node test suite — 236 passed, 0 failed.
@@ -397,8 +394,7 @@ Build the minimal interactive host around the now explicit application session c
 - web/mission-viewer-geometry.js
 - web/mission-result-loader.js
 - scripts/serve-mission-viewer.mjs
-- tests/application/mission-viewer-server.test.mjs
-- tests/visualization-3d/mission-result-loader.test.mjs
+- tests/application/mission-viewer-server.test.mjs- tests/visualization-3d/mission-result-loader.test.mjs
 - tests/visualization-3d/mission-viewer-geometry.test.mjs
 - package.json
 - README.md
@@ -497,7 +493,6 @@ The PR-triggered workflow passed, but one concurrent push-triggered run timed ou
 
 
 ### Final branch verification — 2026-12-01
-
 - Final branch head: `c9e992ec0029f11ffde429da6b443da691e15e10` (`fix(tests): use Chromium's ephemeral DevTools port`).
 - Push CI: https://github.com/Lukasper42/Symulator/actions/runs/46735052252 — success.
 - PR #1 CI: https://github.com/Lukasper42/Symulator/actions/runs/46735067859 — success.
@@ -584,3 +579,37 @@ Implement one bounded interactive mission-authoring slice on top of the existing
 - Repository audit: `docs/agent-reviews/grok/adversarial-audit.md` at `123c84564d3844f94e573c9207c551bf3213be8e`.
 - CI: runs [47135643756](https://github.com/Lukasper42/Symulator/actions/runs/47135643756) and [47135661676](https://github.com/Lukasper42/Symulator/actions/runs/47135661676).
 - No external scientific reference values were added or relied upon in this inventory.
+
+## 2026-12-04 — Re-inventory after mission-design regression correction
+
+### Repository inventory
+
+- Re-fetched `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, this progress record, the application composition exports, mission execution session, configuration/persistence exports, package scripts, and the G2 adversarial physics audit from `feat/phase-1-deterministic-kernel`.
+- PR #1 is open and unmerged, targets `master` at `12893ca8eef75056cf63b2ccb81a82dfe534f231`, and reports mergeable. The PR's authoritative head is `7346b425fe5072a9e17e00769ed039011159f476`; no local checkout state is available through the GitHub repository interface.
+- The previous inventory's Hohmann Float64 overflow regression is resolved in commit `7346b425fe5072a9e17e00769ed039011159f476` (`test(mission-design): correct derived overflow boundary case`). The latest push and PR workflows for this exact head both completed successfully:
+  - Push CI [run 47403157198](https://github.com/Lukasper42/Symulator/actions/runs/47403157198) — success.
+  - PR CI [run 47403168329](https://github.com/Lukasper42/Symulator/actions/runs/47403168329) — success.
+
+### Application/3D implementation boundary
+
+- The repository already has a usable headless mission path: schema-v1 mission validation, `createMissionExecutionSession` with explicit simulation-time slices, telemetry archive generation, versioned result persistence, and a read-only loopback browser viewer.
+- The viewer is not an interactive mission editor or live simulation controller. It displays archived position/attitude data and exact recorded simulation instants; it does not interpolate, transform frames, or run the solver in the browser.
+- Local mission configuration persistence is a revisioned local-file adapter; mission-result persistence has versioned envelopes and integrity validation. The browser host remains loopback-only and read-only.
+- Phase 6 remains incomplete: the complete create/validate/run/pause/resume/inspect/save/reload acceptance path is not yet available through one interactive host. No UI scaffold was added in this run.
+
+### P1 physics gate retained
+
+- The G2 audit still identifies the production 6-DOF solver's constant body-frame inertia assumption and its lack of coupling to the separately implemented open-system angular-momentum and exhaust-flux evaluators.
+- The G2 report explicitly prohibits coupling before the G1 acceptance criteria are met. The G2 document references a G1 report but does not embed its acceptance criteria or the independent jet-damping reference artefact. Those prerequisite materials were not located in the inspected tracked document set during this run.
+- Therefore no rotational-dynamics production change was made. The exact missing prerequisite is the authoritative G1 acceptance specification and its independent analytical jet-damping reference case, including conventions, parameter definitions, expected result and tolerances. Until supplied and reviewed, retain the current constant-inertia solver as a bounded approximation.
+
+### Verification
+
+- GitHub CI for exact head `7346b425fe5072a9e17e00769ed039011159f476`: push and PR workflows both succeeded.
+- Local format, typecheck, build, Node tests and Chromium/browser tests were not run; this session used repository API access and had no local checkout.
+- No performance benchmark or new scientific reference value was produced.
+- No code, architecture, API, roadmap completion state, or other agent-owned production file was changed. This record only updates application/3D/quality inventory evidence.
+
+### Next step
+
+Obtain the G1 acceptance specification and independent jet-damping reference artefact. Review its assumptions against the existing point-stream outlet and instantaneous-centre-of-mass contracts. Then implement only an isolated reference evaluator and tests if the acceptance conditions are complete; do not wire it into the production 6-DOF solver until independent reference and regression checks pass.
