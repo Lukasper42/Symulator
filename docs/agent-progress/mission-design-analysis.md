@@ -237,3 +237,28 @@ This progress-record update is a separate documentation commit.
 - No external scientific source or physical reference parameter was introduced. The change is an algebraic/numerical evaluation of the existing two-body circular-speed, vis-viva and Hohmann half-period expressions.
 - The model remains an ideal Newtonian single-primary, coplanar circular-orbit, two-instantaneous-impulse reference. It does not propagate a Cartesian trajectory, calculate launch windows, include perturbations, estimate uncertainty or establish vehicle/mission feasibility.
 - Next step: obtain an actual CI run on the implementation commit before treating this change as fully verified; continue to require traceable ephemerides, mission frame/time contracts and sourced vehicle/propulsion data before adding higher-fidelity mission design.
+
+
+## 2026-12-04 — restore a meaningful derived-overflow regression after stable formula changes
+
+### Repository inventory and finding
+
+- Re-inspected the live roadmap, architecture, development guide, README, mission-design source/tests, PR #1, branch HEAD, recent commits and Actions state. Current branch HEAD at inspection: `f9be71d208f74ecf1d61e5d0450211847bf63f5f`; branch is 214 commits ahead of `master`, zero behind. PR #1 remains open and unmerged.
+- The latest PR workflow on `f9be71d208f74ecf1d61e5d0450211847bf63f5f` failed in the complete Node suite: 289 passed, 1 failed. The failing test was `derived Float64 overflow is reported instead of returning a non-finite plan` at `tests/mission-design/circular-hohmann-transfer.test.mjs:231`.
+- The test used `mu = Number.MAX_VALUE`, radii 0.5 m and 1 m. After the stable square-root evaluation introduced earlier, those inputs produce finite speeds and transfer time; the test's expectation of failure was obsolete. This is a test defect, not evidence that the implementation returned a non-finite result.
+
+### Bounded correction
+
+- Updated the regression input to `mu = Number.MAX_VALUE`, `r1 = 1e-310 m`, `r2 = 2e-310 m`. The radii and transfer semi-major axis remain positive finite Float64 values, but the circular speed `sqrt(mu) / sqrt(r1)` is not representable as a finite Float64 value. The expected `validation.failed` result now tests a genuinely unrepresentable derived output.
+- No production source, physical model, frame contract, mission runner or GNC code changed.
+
+### Files and evidence
+
+- `tests/mission-design/circular-hohmann-transfer.test.mjs` — changed only the input values in the existing derived-overflow test.
+- The observed failing PR run is [47184389881](https://github.com/Lukasper42/Symulator/actions/runs/47184389881); its job log records 289 passing tests and the single obsolete assertion above. The other mission-design regression cases passed in that same run.
+- Local typecheck/build/test and browser checks were not run in this automation environment. A new GitHub Actions run must verify the corrected test on the resulting commit.
+
+### Limitations and next step
+
+- This change corrects the test's boundary case; it does not add physical validation or extend the Hohmann model's domain beyond representable Float64 outputs.
+- Next step: inspect the newly triggered push and PR workflows on the correction commit. If the suite exposes another failure, reconcile it before further mission-design work.

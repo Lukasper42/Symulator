@@ -232,8 +232,8 @@ test("derived Float64 overflow is reported instead of returning a non-finite pla
   const result = computeCircularHohmannTransfer({
     ...request(),
     gravitationalParameter: Number.MAX_VALUE,
-    initialCircularOrbitRadius: 0.5,
-    targetCircularOrbitRadius: 1,
+    initialCircularOrbitRadius: 1e-310,
+    targetCircularOrbitRadius: 2e-310,
   });
   assert.equal(result.ok, false);
   assert.equal(result.error.code, "validation.failed");
