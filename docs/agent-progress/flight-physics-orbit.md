@@ -453,3 +453,35 @@ No production code was changed because these are missing physical state and boun
 ### Next open step
 
 Resolve the control-volume boundary and obtain an independently defensible internal-flow state/model with its validity assumptions. Then implement and verify the versioned internal-angular-momentum source. Keep six-DOF coupling blocked until the source, moving-CoM moment arms and coupled conservation regressions satisfy the entry criteria above.
+
+
+## 2026-12-05 — G1 prerequisite audit; production coupling remains blocked
+
+**Inventory head:** `47604126b3e66161fb605de4007cc49dc309aec5`  
+**PR:** #1 is open, unmerged, and targets `master` at `12893ca8eef75056cf63b2ccb81a82dfe534f231`.  
+**Scope:** one vertical step — verify whether the G1 acceptance artefact required by the G2 physics audit exists in the current repository, and decide whether production 6-DOF coupling is admissible.
+
+### Repository and CI evidence
+
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, this progress file, the G2 audit, the open-system balance, point-stream exhaust-flux evaluator, and the independent axisymmetric reference test at the inventory head.
+- The branch ref and PR #1 both resolve to `47604126b3e66161fb605de4007cc49dc309aec5`. The most recent two GitHub Actions runs for this exact SHA are push run [47410346523](https://github.com/Lukasper42/Symulator/actions/runs/47410346523) and PR run [47410356577](https://github.com/Lukasper42/Symulator/actions/runs/47410356577); both completed successfully. These are repository CI results, not local execution.
+- A recursive tree inspection found the G2 report at `docs/agent-reviews/grok/adversarial-audit.md` and the existing open-system reference tests, but no tracked G1 report/specification or separately named G1 acceptance artefact.
+- The G2 report explicitly says not to integrate the open-system equation into the production 6-DOF solver before the G1 acceptance criteria are met. The existing axisymmetric reference test is an executable narrow limiting case, not a substitute for that missing acceptance specification.
+
+### Decision and exact blocker
+
+No production code or tests were changed. The required G1 acceptance specification and its independent jet-damping reference artefact are still absent from the inspected repository tree. The G2 report's prose description and the current test do not define a complete, reviewable acceptance contract for a production coupling.
+
+Before proceeding, the missing artefact must state, at minimum: the selected control-volume boundary and retained fluid inventory; outlet and pressure-traction/reaction accounting; the internal-flow state and validity assumptions; frame/time and derivative conventions; fixed body-datum force application points; and independent expected results plus tolerances for zero-flow, non-zero-flow, and known-moment cases.
+
+Promoting the test's explicit zero-relative-flow internal-angular-momentum sample to a production default would impose an unvalidated flow assumption. Coupling now would therefore violate the repository's own G2 entry gate and the scientific constraints in this mission.
+
+### Verification
+
+- GitHub CI: exact current head `47604126b3e66161fb605de4007cc49dc309aec5`, push and PR workflows succeeded (links above).
+- Local format, typecheck, build, Node tests and browser tests: not run; this run had repository API access but no local checkout/runtime.
+- No physical vehicle validation, quantitative error bound for the constant-inertia approximation, or six-DOF variable-mass coupling was performed.
+
+### Next step
+
+Add/recover the authoritative G1 acceptance specification and independent jet-damping reference artefact in the repository. Review it against the current public contracts before implementing an isolated coupling evaluator. Keep the production 6-DOF solver's constant-inertia baseline unchanged until those entry criteria are independently satisfied.
