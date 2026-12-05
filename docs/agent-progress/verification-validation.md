@@ -214,3 +214,36 @@ Created an initial independent V&V matrix and source-traceability register at `d
 - The test does not execute a browser engine or exercise actual file-picker/UI state. Phase 6 still lacks real-browser end-to-end workflows, keyboard-only/manual focus review, automated accessibility scanning and visual regression evidence.
 - The variable-mass 6-DOF blocker remains: the static cylindrical liquid-column geometry and its mass-property rates do not determine the internal fluid velocity field, `H_internal` or its body-axis rate. The tank-outlet versus nozzle-exit control-volume boundary, retained feed/chamber/nozzle inventory and exact frame/time-bound flow state must be defined by the owning Flight Physics work area before V&V can add a physically meaningful coupled conservation case.
 - Next bounded V&V task: run real-browser file-load success/failure-preservation tests and accessibility review once a browser automation environment is part of the repository's supported CI workflow. Do not represent the current Node loader integration test as browser acceptance.
+
+
+## 2026-12-05 — audit of real Chromium mission-viewer acceptance
+
+### Live inventory and selected task
+
+- Re-read `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, `package.json`, `.github/workflows/ci.yml`, PR #1, current branch HEAD, recent commits, verification matrix and V&V progress record.
+- Also inspected `scripts/verify-mission-viewer-browser.mjs`, `web/mission-result-loader.js`, `web/mission-viewer.js` and the existing writer-to-loader V&V test.
+- Branch HEAD before the documentation update: `a2d7e5a5e8bc3fe6df9b97b7aaadd99ad67bd7c5`. PR #1 was open, unmerged, based on `master`, and pointed at this same HEAD.
+- Recent work had added a real Chromium acceptance script to CI. This superseded the 2026-12-01 statement that no browser automation was run, but the V&V matrix and progress record had not yet recorded that evidence.
+- Selected exactly one bounded task: audit the browser test and actual final-HEAD push/PR workflow logs, then reconcile the V&V evidence documents. No application code, test code, CI workflow or physical model was changed.
+
+### Evidence audited
+
+- `scripts/verify-mission-viewer-browser.mjs` launches headless Chromium, starts the actual local viewer server and uses CDP to select a valid persisted file through the browser file input.
+- It checks loaded mission summary, telemetry values and time, Home-key sample selection, Tab focus traversal, Space activation of a camera control, selected accessibility-tree roles/names, rejection of a tampered file while preserving the previous valid view, and absence of uncaught page exceptions.
+- The script contains one Node test case that exercises this end-to-end browser workflow. Accessibility assertions cover a small semantic subset only.
+- Updated `docs/verification/verification-matrix.md` with the exact scope, evidence state, workflow/job IDs, limitations and the superseded portion of the previous browser-gap statement.
+
+### CI evidence on exact pre-change HEAD
+
+- Push CI [run 47493717696](https://github.com/Lukasper42/Symulator/actions/runs/47493717696), job 145591975304: completed successfully. Logs show `npm run verify` with the Node test runner reporting 290 tests, followed by `npm run test:browser`; the Chromium subtest passed.
+- PR CI [run 47493712834](https://github.com/Lukasper42/Symulator/actions/runs/47493712834), job 145591959270: completed successfully with the same 290-test command and one passing Chromium browser test.
+- Both runs target exactly `a2d7e5a5e8bc3fe6df9b97b7aaadd99ad67bd7c5`.
+- No local commands were run in this API-only session. No new test was added, so this run contributes evidence reconciliation, not new execution coverage.
+
+### Limitations and next step
+
+- Browser evidence is limited to one headless Chromium build on GitHub Ubuntu and one synthetic mission-result fixture.
+- Accessibility-tree role/name checks are not a WCAG 2.2 audit. No automated axe/Accessibility Insights scan, contrast assessment, responsive viewport matrix, visual regression, manual keyboard-only review across all controls, or screen-reader evaluation is recorded.
+- Cross-browser/OS coverage and browser-version pinning are not established by this V&V run.
+- SHA-256 is only a corruption/integrity check; it is not authenticity or authorization.
+- Next bounded V&V task: audit the test's keyboard/focus assertions against the actual viewer's full interactive control set and, if a concrete missing contract is found, add a deterministic browser regression without duplicating ordinary UI tests. Otherwise, record a precise accessibility evidence blocker and request a defined WCAG test scope from the Application owner.

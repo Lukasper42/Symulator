@@ -214,3 +214,29 @@ For test-and-matrix commit `867f86d65db26bddb4e1d350f130c4aadd0d33f2`:
 ## 6. Interpretation
 
 The repository has a useful software-verification and selected analytic/reference-case foundation. The evidence is uneven: some areas use exact analytic or standards-derived oracles, while several fixture sources are not pinned sufficiently to reproduce their origin. There is currently no independent real-vehicle flight-data validation, quantified end-to-end uncertainty campaign or operational qualification. Passing the present CI suite must not be interpreted as flight safety, flight readiness or certification.
+
+
+## 2.5 Real Chromium mission-viewer acceptance — 2026-12-05
+
+**Evidence state:** browser-level software acceptance for one bounded headless Chromium workflow; not full WCAG conformance or broad cross-browser qualification.
+
+The repository now includes `scripts/verify-mission-viewer-browser.mjs`, exposed as `npm run test:browser` and invoked by `.github/workflows/ci.yml` after `npm run verify`. The test starts the actual local viewer server and a Chromium process, drives the page through the Chrome DevTools Protocol, and selects files through the real file input using the browser's file-input API.
+
+The single end-to-end test verifies:
+
+- A writer-produced mission-result JSON file loads in Chromium and the viewer reports two recorded telemetry frames.
+- Mission summary, selected sample, telemetry channel/value and simulation time are rendered.
+- Keyboard Home changes the selected telemetry sample; Tab moves focus through camera controls; Space activates the focused camera button and changes the canvas projection.
+- The accessibility tree exposes the named “Rotate right” button, the “Recorded telemetry sample” slider and a status role.
+- A subsequently selected file with a modified payload and stale SHA-256 digest is rejected; the prior valid mission summary and selected time remain displayed.
+- No uncaught page exceptions are recorded.
+
+**Exact CI evidence at branch HEAD `a2d7e5a5e8bc3fe6df9b97b7aaadd99ad67bd7c5`:**
+
+- Push workflow [47493717696](https://github.com/Lukasper42/Symulator/actions/runs/47493717696), job 145591975304: `npm run verify` succeeded; Node test log reports 290 tests, then `npm run test:browser` reports 1 Chromium test passed.
+- Pull-request workflow [47493712834](https://github.com/Lukasper42/Symulator/actions/runs/47493712834), job 145591959270: same verification and browser test outcomes.
+- Both workflows completed successfully on the exact current branch HEAD. No test failure or skip is reported by the browser test; the core test log reports 290 tests (the captured excerpt does not expose pass/fail summary fields beyond the successful command exit).
+
+**Scope limits:** one headless Chromium version on GitHub's Ubuntu runner; one synthetic two-frame fixture; one successful file load and one integrity-failure replacement. This does not establish support across browsers, operating systems, screen readers or assistive technologies. The accessibility-tree assertions are a small semantic smoke test, not a WCAG 2.2 audit. No automated axe/Accessibility Insights scan, contrast audit, responsive viewport matrix, visual-regression baseline, pointer/touch interaction campaign or manual screen-reader review is evidenced. The SHA-256 digest is an integrity/corruption check, not an authenticity signature. No physical-model validation is involved.
+
+**Disposition:** the 2026-12-01 V&V note that real-browser acceptance was still absent is superseded for this narrow workflow. Keep broad accessibility, visual regression and cross-browser acceptance open. The V&V team did not change application implementation or CI configuration in this run; it audited and traced the evidence already integrated by the Application owner.
