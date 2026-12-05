@@ -1,0 +1,103 @@
+import { US_STANDARD_ATMOSPHERE_1976 } from "../../dist/atmospheric-models/index.js";
+
+const referenceRadius = Number(US_STANDARD_ATMOSPHERE_1976.earthReferenceRadius);
+
+export function missionDocument(overrides = {}) {
+  // Synthetic values exercise application wiring only; they are not Earth, vehicle, engine or trajectory reference data.
+  const body = {
+    name: "Synthetic headless application test",
+    simulation: {
+      simulationId: "simulation-application-01",
+      runId: "run-application-01",
+      scenarioId: "scenario-application-01",
+      epoch: { iso8601: "2026-01-01T00:00:00Z", standard: "UTC" },
+      startElapsedSeconds: 0,
+      endElapsedSeconds: 10,
+      ...overrides.simulation,
+    },
+    frame: {
+      id: "earth-inertial-reference",
+      origin: "earth-center",
+      handedness: "right-handed",
+      zAxis: "earth-spin-axis",
+      xAxisReference: "Synthetic test axis at the declared epoch",
+      sourceUri: "https://example.invalid/frame-definition",
+    },
+    environment: {
+      primaryBody: "earth",
+      referenceRadiusMeters: referenceRadius,
+      atmosphereModelId: US_STANDARD_ATMOSPHERE_1976.id,
+      atmosphereModelVersion: US_STANDARD_ATMOSPHERE_1976.version,
+      atmosphereAngularVelocityInertialRadiansPerSecond: { x: 0, y: 0, z: 1e-4 },
+      windVelocityInertialMetersPerSecond: { x: 0, y: 0, z: 0 },
+    },
+    vehicle: {
+      id: "vehicle-application-01",
+      version: "synthetic-vehicle-v1",
+      sourceUri: "https://example.invalid/vehicle",
+      initialStateSourceUri: "https://example.invalid/initial-state",
+      dryMassKilograms: 1000,
+      payloadMassKilograms: 100,
+      initialPropellantMassKilograms: 100,
+      initialPositionInertialMeters: { x: referenceRadius, y: 0, z: 0 },
+      initialVelocityInertialMetersPerSecond: { x: 0, y: 0, z: 0 },
+      initialAttitudeBodyToInertial: { x: 0, y: 0, z: 0, w: 1 },
+      initialAngularVelocityBodyRadiansPerSecond: { x: 0, y: 0, z: 0 },
+      inertiaTensorBodyKilogramSquareMeters: [
+        1000, 0, 0,
+        0, 1200, 0,
+        0, 0, 1400,
+      ],
+      engineMountPositionBodyMeters: { x: 0, y: 0, z: 0 },
+      thrustDirectionBody: { x: 1, y: 0, z: 0 },
+      throttle: 1,
+      referenceAreaSquareMeters: 10,
+      dragCoefficient: 0,
+      liftCoefficient: 0,
+      liftNormalDirectionBody: { x: 0, y: 1, z: 0 },
+      aerodynamicCenterOfPressureBodyMeters: { x: 0, y: 0, z: 0 },
+      controlMomentBodyNewtonMeters: { x: 0, y: 0, z: 0 },
+      ...overrides.vehicle,
+    },
+    propulsion: {
+      id: "engine-application-01",
+      version: "synthetic-engine-v1",
+      sourceUri: "https://example.invalid/engine",
+      massFlowRateKilogramsPerSecond: 1,
+      exhaustVelocityMetersPerSecond: 3000,
+      nozzleExitAreaSquareMeters: 0.01,
+      nozzleExitPressurePascals: Number(US_STANDARD_ATMOSPHERE_1976.seaLevelPressure),
+    },
+    gravity: {
+      id: "earth-gravity-application",
+      version: "synthetic-gravity-v1",
+      primaryBody: "earth",
+      sourceUri: "https://example.invalid/gravity",
+      gravitationalParameterCubicMetersPerSecondSquared: 1,
+      minimumRadiusMeters: 1,
+    },
+    integrator: {
+      absoluteTolerances: Array.from({ length: 14 }, () => 1e-6),
+      relativeTolerance: 1e-8,
+      initialStepSeconds: 0.01,
+      minimumStepSeconds: 1e-6,
+      maximumStepSeconds: 0.1,
+      maximumAcceptedSteps: 10000,
+      maximumRejectedSteps: 1000,
+      safetyFactor: 0.9,
+      minimumFactor: 0.2,
+      maximumFactor: 5,
+      eventTimeToleranceSeconds: 1e-9,
+      maximumEventIterations: 64,
+      ...overrides.integrator,
+    },
+    attitudeRegulationController: null,
+    uncertaintyModel: "not-propagated",
+  };
+  return {
+    id: "mission-application-01",
+    kind: "mission",
+    schemaVersion: "1",
+    body,
+  };
+}

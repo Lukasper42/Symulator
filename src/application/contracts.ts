@@ -1,33 +1,67 @@
-import type { ConfigurationSource } from "../configuration/index.js";
-import type { DomainError } from "../foundation/index.js";
-import type { Result } from "../foundation/index.js";
-import type { ConfigurationRepository } from "../persistence/index.js";
+import type { DomainError, Result } from "../foundation/index.js";
 import type {
   AdvanceSimulationRequest,
   CreateSimulationRunRequest,
   SimulationRun,
   SimulationRuntime,
 } from "../simulation-core/index.js";
-import type { TelemetrySink } from "../telemetry/index.js";
-import type { VisualizationPort } from "../visualization-3d/index.js";
+import type { TelemetryFrame, TelemetrySink } from "../telemetry/index.js";
+import type { VisualizationFrame, VisualizationPort } from "../visualization-3d/index.js";
+
+/** Outcome of delivering one committed simulation run to an optional output port. */
+export type OutputDeliveryStatus =
+  | { readonly status: "not-configured" }
+  | { readonly status: "published" }
+  | { readonly status: "failed"; readonly error: DomainError };
 
 /**
- * Composition boundary for delivery applications. The simulation core never
- * imports these outer ports; a host chooses which adapters to supply.
+ * A successful core operation and its independent output-delivery outcomes.
+ * Output failures do not roll back a run already committed by the simulation runtime.
  */
-export interface ApplicationDependencies {
-  readonly simulationRuntime: SimulationRuntime;
-  readonly configurationSource?: ConfigurationSource;
-  readonly configurationRepository?: ConfigurationRepository;
-  readonly telemetrySink?: TelemetrySink;
-  readonly visualizationPort?: VisualizationPort;
+export interface ApplicationRunOutcome {
+  readonly run: SimulationRun;
+  readonly outputs: {
+    readonly telemetry: OutputDeliveryStatus;
+    readonly visualization: OutputDeliveryStatus;
+  };
 }
 
 /**
- * Use-case contract for a future CLI, service, desktop, or web host. It owns
- * orchestration only and contains no UI or rendering implementation.
+ * Projects a committed run into application telemetry. Implementations must be
+ * deterministic for the same run and must not mutate the supplied run.
+ */
+export type TelemetryFrameFactory = (
+  run: SimulationRun,
+) => Result<TelemetryFrame, DomainError>;
+
+/**
+ * Projects the same committed run and telemetry into renderer-neutral scene
+ * data. Position, orientation, scale, frame and simulation instant must come
+ * from actual domain data; adapters must not invent missing physical values.
+ */
+export type VisualizationFrameFactory = (
+  run: SimulationRun,
+  telemetry: TelemetryFrame,
+) => Result<VisualizationFrame, DomainError>;
+
+/** Dependencies supplied by a CLI, desktop, web, or headless host. */
+export interface ApplicationDependencies {
+  readonly simulationRuntime: SimulationRuntime;
+  readonly telemetrySink?: TelemetrySink;
+  readonly telemetryFrameFactory?: TelemetryFrameFactory;
+  readonly visualizationPort?: VisualizationPort;
+  readonly visualizationFrameFactory?: VisualizationFrameFactory;
+}
+
+/**
+ * Application orchestration around the simulation runtime. Rendering and
+ * transport remain replaceable outer ports and are never imported by the core.
  */
 export interface SimulationApplication {
-  createRun(request: CreateSimulationRunRequest): Promise<Result<SimulationRun, DomainError>>;
-  advanceRun(request: AdvanceSimulationRequest): Promise<Result<SimulationRun, DomainError>>;
+  createRun(
+    request: CreateSimulationRunRequest,
+  ): Promise<Result<ApplicationRunOutcome, DomainError>>;
+  advanceRun(
+    request: AdvanceSimulationRequest,
+  ): Promise<Result<ApplicationRunOutcome, DomainError>>;
 }

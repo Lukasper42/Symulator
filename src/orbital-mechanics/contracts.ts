@@ -21,6 +21,7 @@ export interface GravityQuery {
   readonly at: TimeInstant;
   readonly primaryBody: CelestialBodyId;
   readonly referenceFrame: ReferenceFrameId;
+  /** Position relative to the primary body's centre, expressed in referenceFrame. */
   readonly position: Vector3<Meters>;
 }
 
@@ -29,8 +30,12 @@ export interface GravitationalAcceleration {
   readonly acceleration: Vector3<MetersPerSecondSquared>;
 }
 
-/** Contract for future point-mass, harmonic, or ephemeris-backed gravity models. */
+/** Contract for point-mass, harmonic, or ephemeris-backed gravity providers. */
 export interface GravityModel {
   readonly id: ModelId;
-  evaluate(query: GravityQuery): Promise<Result<GravitationalAcceleration, DomainError>>;
+  readonly version: string;
+  evaluate(
+    query: GravityQuery,
+  ): Result<GravitationalAcceleration, DomainError> |
+    Promise<Result<GravitationalAcceleration, DomainError>>;
 }

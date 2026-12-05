@@ -1,4 +1,5 @@
 import type {
+  Dimensionless,
   KilogramSquareMeters,
   Meters,
   MetersPerSecond,
@@ -25,7 +26,12 @@ export interface Matrix3<Component extends number = number> {
   readonly m33: Component;
 }
 
-/** Hamilton quaternion using the (x, y, z, w) component ordering. */
+/**
+ * Hamilton quaternion with scalar-last (x, y, z, w) ordering. Quaternion
+ * rotations use a right-handed active convention: q rotates vector components
+ * from the source basis into the destination basis. Products compose right
+ * operand first, then left operand.
+ */
 export interface Quaternion {
   readonly x: number;
   readonly y: number;
@@ -33,8 +39,12 @@ export interface Quaternion {
   readonly w: number;
 }
 
-/** A quaternion that an implementation promises is normalized. */
-export type UnitQuaternion = Quaternion;
+declare const unitQuaternionBrand: unique symbol;
+
+/** A quaternion produced by a validating normalization/constructor function. */
+export type UnitQuaternion = Quaternion & {
+  readonly [unitQuaternionBrand]: "normalized-unit-quaternion";
+};
 
 /** Roll, pitch, and yaw values in radians; sequence is declared by the caller. */
 export interface EulerAngles {
@@ -51,3 +61,6 @@ export interface CartesianStateVector {
 
 /** Principal-axis inertia tensor expressed in kg·m². */
 export type InertiaTensor = Matrix3<KilogramSquareMeters>;
+
+/** Dimensionless vector used for normalized directions and axes. */
+export type UnitVector3 = Vector3<Dimensionless>;

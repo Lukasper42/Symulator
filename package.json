@@ -71,13 +71,40 @@
     "./visualization-3d": {
       "types": "./dist/visualization-3d/index.d.ts",
       "default": "./dist/visualization-3d/index.js"
+    },
+    "./flight-dynamics": {
+      "types": "./dist/flight-dynamics/index.d.ts",
+      "default": "./dist/flight-dynamics/index.js"
+    },
+    "./trajectory-analysis": {
+      "types": "./dist/trajectory-analysis/index.d.ts",
+      "default": "./dist/trajectory-analysis/index.js"
+    },
+    "./mission-analysis": {
+      "types": "./dist/mission-analysis/index.d.ts",
+      "default": "./dist/mission-analysis/index.js"
+    },
+    "./mission-design": {
+      "types": "./dist/mission-design/index.d.ts",
+      "default": "./dist/mission-design/index.js"
+    },
+    "./guidance-control": {
+      "types": "./dist/guidance-control/index.d.ts",
+      "default": "./dist/guidance-control/index.js"
     }
   },
   "scripts": {
     "clean": "node --input-type=module -e \"import { rm } from 'node:fs/promises'; await rm('dist', { recursive: true, force: true });\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "tsc -p tsconfig.build.json",
-    "verify": "npm run typecheck && npm run build"
+    "check:quality-policy": "node scripts/check-quality-policy.mjs",
+    "verify": "npm run check:quality-policy && npm run typecheck && npm test",
+    "test": "npm run build && node --test",
+    "simulate": "npm run build && node scripts/run-mission.mjs",
+    "inspect-result": "npm run build && node scripts/inspect-mission-result.mjs",
+    "visualize": "npm run build && node scripts/serve-mission-viewer.mjs",
+    "mission-config": "npm run build && node scripts/mission-config.mjs",
+    "test:browser": "node scripts/verify-mission-viewer-browser.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.0"

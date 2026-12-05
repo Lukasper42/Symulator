@@ -12,6 +12,7 @@ export type CubicMeters = NumericBrand<"cubic-meters">;
 export type Kilograms = NumericBrand<"kilograms">;
 export type KilogramsPerSecond = NumericBrand<"kilograms-per-second">;
 export type KilogramSquareMeters = NumericBrand<"kilogram-square-meters">;
+export type KilogramSquareMetersPerSecond = NumericBrand<"kilogram-square-meters-per-second">;
 export type MetersPerSecond = NumericBrand<"meters-per-second">;
 export type MetersPerSecondSquared = NumericBrand<"meters-per-second-squared">;
 export type CubicMetersPerSecondSquared = NumericBrand<"cubic-meters-per-second-squared">;
@@ -23,6 +24,7 @@ export type Kelvin = NumericBrand<"kelvin">;
 export type KilogramsPerCubicMeter = NumericBrand<"kilograms-per-cubic-meter">;
 export type Radians = NumericBrand<"radians">;
 export type RadiansPerSecond = NumericBrand<"radians-per-second">;
+export type RadiansPerSecondSquared = NumericBrand<"radians-per-second-squared">;
 export type Dimensionless = NumericBrand<"dimensionless">;
 
 function finite(value: number, unit: string): number {
@@ -47,6 +49,8 @@ export const si = {
     finite(value, "kg/s") as KilogramsPerSecond,
   kilogramSquareMeters: (value: number): KilogramSquareMeters =>
     finite(value, "kg·m²") as KilogramSquareMeters,
+  kilogramSquareMetersPerSecond: (value: number): KilogramSquareMetersPerSecond =>
+    finite(value, "kg·m²/s") as KilogramSquareMetersPerSecond,
   metersPerSecond: (value: number): MetersPerSecond =>
     finite(value, "m/s") as MetersPerSecond,
   metersPerSecondSquared: (value: number): MetersPerSecondSquared =>
@@ -64,6 +68,8 @@ export const si = {
   radians: (value: number): Radians => finite(value, "rad") as Radians,
   radiansPerSecond: (value: number): RadiansPerSecond =>
     finite(value, "rad/s") as RadiansPerSecond,
+  radiansPerSecondSquared: (value: number): RadiansPerSecondSquared =>
+    finite(value, "rad/s²") as RadiansPerSecondSquared,
   dimensionless: (value: number): Dimensionless =>
     finite(value, "1") as Dimensionless,
 } as const;
