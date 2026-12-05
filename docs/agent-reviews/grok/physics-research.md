@@ -1,14 +1,14 @@
 # Physics Research Report — Automation G1
 
-**Date:** 2026-12-02  
+**Date:** 2026-12-05  
 **Branch:** `feat/phase-1-deterministic-kernel`  
-**HEAD SHA:** `c5ea046ed062a201a4c7cb5f9124a3f3a2b7abda`  
+**HEAD SHA:** `6be8b0f8efd6c75f00eccfddbeff9a1340900ce4`  
 **PR #1:** open, unmerged (base `master` at `12893ca8eef75056cf63b2ccb81a82dfe534f231`)  
 **Investigator:** Grok (independent physics derivation; production code used only for comparison)
 
 ## Investigated Question
 
-The most difficult open physical issue in the current deterministic kernel and Phase-4/vehicle-model baseline is the **consistent open-system angular-momentum balance for a variable-mass rocket**, including:
+The most difficult open physical issue remains the **consistent open-system angular-momentum balance for a variable-mass rocket** and its coupling into six-DOF propagation. Specifically:
 
 - time-dependent inertia tensor about a moving centre of mass,
 - angular-momentum flux carried by the exhaust stream (point-stream approximation),
@@ -16,7 +16,7 @@ The most difficult open physical issue in the current deterministic kernel and P
 - transport terms arising from body rotation and a moving centre,
 - consistent coupling of these terms into the translational + rotational six-DOF equations.
 
-The existing six-DOF model (`src/flight-dynamics/six-dof-rocket-flight.ts`) still treats the body inertia tensor as constant during a burn and uses the classical rigid-body Euler equation. Separate, uncoupled primitives for aggregate mass-property rates, cylindrical liquid-column propellant, point-stream exhaust angular-momentum flux and an open-system balance evaluator already exist in `src/vehicle-models/`. The gap is the independent verification of the governing equations and the conditions under which those primitives may later be coupled.
+The existing six-DOF model (`src/flight-dynamics/six-dof-rocket-flight.ts`) still treats the body inertia tensor as constant during a burn and uses the classical rigid-body Euler equation. Separate, uncoupled primitives for aggregate mass-property rates, cylindrical liquid-column propellant, point-stream exhaust angular-momentum flux and an open-system balance evaluator already exist in `src/vehicle-models/`. The gap is the independent verification of the governing equations and the conditions under which those primitives may later be coupled. The latest commit on this branch records a coupling-prerequisite blocker; no production coupling has occurred.
 
 ## Independent Derivation (Open-System Angular Momentum)
 
@@ -76,7 +76,7 @@ Because the first mass moment about \(C^*\) vanishes by definition of the centre
 | Coupling into 6-DOF ODE | Required for consistency | Not performed; mass only affects translational inertia and propellant depletion event |
 | Reference frames | Body axes for tensor, moments and rates; inertial for translation | Consistent within each module; cross-module coupling missing |
 
-The existing primitives already encode the same algebraic structure as the derivation (see comments and equations in `open-system-angular-momentum-balance.ts` and `exhaust-angular-momentum-flux.ts`). They are correctly dimensioned and use body-frame quantities. They are **not yet** used by the six-DOF integrator.
+The existing primitives already encode the same algebraic structure as the derivation (see comments and equations in `open-system-angular-momentum-balance.ts` and `exhaust-angular-momentum-flux.ts`). They are correctly dimensioned and use body-frame quantities. They are **not yet** used by the six-DOF integrator. The open-system evaluator solves for \(\boldsymbol{\alpha}\) exactly as derived above.
 
 ## Missing Terms and Unsupported Assumptions
 
@@ -91,11 +91,9 @@ The existing primitives already encode the same algebraic structure as the deriv
 
 - Nanjangud, A. & Eke, F. O. (2016). *On the Angular Momentum of Rockets, Balloons, and Other Variable Mass Systems*. arXiv:1612.00884.
 - Nanjangud, A. & Eke, F. O. (2018). *Angular momentum of free variable mass systems is partially conserved*. Aerospace Science and Technology 79, 1–4.
-- Eke, F. O. and subsequent works on control-volume formulations for rocket-type variable-mass systems (summarised in the above papers and in *Dynamics of Variable Mass Systems*, 1997/1998).
-- Classical Reynolds transport theorem applied to linear and angular momentum for a moving, rotating control volume (standard continuum-mechanics result; consistent with the NASA/NTRS literature on variable-mass rockets, e.g. Tempelman 1972 and Meirovitch 1970).
-- Wikipedia “Variable-mass system” and MIT OCW 16.07 Lecture L14 (introductory rocket equation; used only for the translational limit).
-
-No new sources were invented. The algebraic form of the open-system balance matches the expressions already documented in the vehicle-model source files.
+- Eke, F. O. and subsequent works on control-volume formulations for rocket-type variable-mass systems (summarised in the above papers and in *Dynamics of Variable Mass Systems*).
+- Classical Reynolds transport theorem applied to linear and angular momentum for a moving, rotating control volume (standard continuum-mechanics result; consistent with the NASA/NTRS literature on variable-mass rockets).
+- Independent confirmation via the algebraic form already present in the vehicle-model source files; no new sources invented.
 
 ## Independent Numerical Checks (performed conceptually)
 
@@ -109,6 +107,7 @@ No new sources were invented. The algebraic form of the open-system balance matc
 1. The six-DOF model is internally consistent under its stated constant-inertia assumption, but that assumption is physically incomplete for any burn in which propellant mass is an appreciable fraction of total mass or the propellant CoM moves.
 2. The open-system evaluator is mathematically aligned with the independent derivation, yet it remains an uncoupled one-instant function. Coupling it into an adaptive Runge–Kutta integrator requires a consistent state-dependent evaluation of mass-property rates at every stage (including rejected steps).
 3. No quantitative bound is yet available on the magnitude of the neglected internal-angular-momentum and finite-nozzle terms for a realistic vehicle.
+4. The coupling-prerequisite blocker recorded in the current HEAD confirms that production integration remains blocked pending the acceptance criteria below.
 
 ## Implementation Prerequisites and Acceptance Criteria
 
@@ -123,7 +122,7 @@ Before the open-system balance may be coupled into production six-DOF propagatio
 
 ## Priority
 
-**High.** Variable-mass rotational dynamics are the largest remaining first-principles gap between the existing six-DOF baseline and a physically consistent open-system rocket model. All supporting algebraic primitives already exist; the missing work is rigorous coupling, verification against the limits derived above, and explicit documentation of remaining approximations.
+**High.** Variable-mass rotational dynamics are the largest remaining first-principles gap between the existing six-DOF baseline and a physically consistent open-system rocket model. All supporting algebraic primitives already exist and match the independent derivation; the missing work is rigorous coupling, verification against the limits derived above, and explicit documentation of remaining approximations.
 
 ## Next Recommended Step
 
@@ -137,4 +136,4 @@ Write an isolated, non-production reference test (or a pure-function coupling pr
 Only after that reference comparison passes should any change to the six-DOF integrator be considered. Master remains untouched; PR #1 stays open and unmerged.
 
 ---
-*Report generated under the G1 physics-first-principles mandate. No production code was modified.*
+*Report updated under the G1 physics-first-principles mandate. No production code was modified.*
